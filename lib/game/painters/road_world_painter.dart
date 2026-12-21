@@ -66,6 +66,7 @@ class RoadWorldPainter extends CustomPainter {
 
     // 1. Atmospheric Sky
     final skyColors = switch (timeOfDay) {
+      TimeOfDayMode.morning => const [Color(0xFF42A5F5), Color(0xFF90CAF9), Color(0xFFE1F5FE)],
       TimeOfDayMode.day => const [Color(0xFF1976D2), Color(0xFF90CAF9), Color(0xFFE1F5FE)],
       TimeOfDayMode.evening => const [Color(0xFF311B92), Color(0xFFD84315), Color(0xFFFFAB91)],
       TimeOfDayMode.night => const [Color(0xFF040812), Color(0xFF0D1B2A), Color(0xFF1B263B)],

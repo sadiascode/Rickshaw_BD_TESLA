@@ -84,8 +84,9 @@ class SettingsScreen extends ConsumerWidget {
                   const SizedBox(height: 8),
                   SegmentedButton<TimeOfDayMode>(
                     segments: const [
+                      ButtonSegment(value: TimeOfDayMode.morning, label: Text('Morn')),
                       ButtonSegment(value: TimeOfDayMode.day, label: Text('Day')),
-                      ButtonSegment(value: TimeOfDayMode.evening, label: Text('Evening')),
+                      ButtonSegment(value: TimeOfDayMode.evening, label: Text('Eve')),
                       ButtonSegment(value: TimeOfDayMode.night, label: Text('Night')),
                     ],
                     selected: {settings.timeOfDay},

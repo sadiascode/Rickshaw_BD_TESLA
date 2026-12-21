@@ -5,6 +5,7 @@ enum GameMode {
 }
 
 enum CameraViewMode {
-  chase25D,
+  chase3D,
+  firstPerson3D,
   topDown,
 }

@@ -335,7 +335,7 @@ class _GameplayScreenState extends ConsumerState<GameplayScreen>
                                       onPressed: _engine.toggleCamera,
                                       icon: Icon(
                                         _engine.cameraMode ==
-                                                CameraViewMode.chase25D
+                                                CameraViewMode.chase3D
                                             ? Icons.videocam_rounded
                                             : Icons.map_outlined,
                                         color: AppTheme.rickshawGold,

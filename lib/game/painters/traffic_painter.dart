@@ -35,6 +35,12 @@ class TrafficRenderer {
       case TrafficType.motorcycle:
         _drawMotorcycle(canvas, v, isNightOrEvening);
         break;
+      case TrafficType.truck:
+        _drawTruck(canvas, v, isNightOrEvening);
+        break;
+      case TrafficType.van:
+        _drawVan(canvas, v, isNightOrEvening);
+        break;
       case TrafficType.otherRickshaw:
         _drawRivalRickshaw(canvas, v);
         break;
@@ -191,6 +197,69 @@ class TrafficRenderer {
     );
     canvas.drawCircle(
       const Offset(23, -8),
+      4,
+      Paint()..color = night ? const Color(0xFFFF1744) : Colors.redAccent,
+    );
+  }
+
+  static void _drawTruck(Canvas canvas, TrafficVehicle v, bool night) {
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(-40, -56, 80, 58),
+        const Radius.circular(6),
+      ),
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            v.primaryColor,
+            Color.lerp(v.primaryColor, Colors.black, 0.35)!,
+          ],
+        ).createShader(const Rect.fromLTWH(-40, -56, 80, 58)),
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(-30, -78, 60, 26),
+        const Radius.circular(5),
+      ),
+      Paint()..color = const Color(0xFF1F2A30),
+    );
+    canvas.drawCircle(
+      const Offset(-30, -8),
+      5,
+      Paint()..color = night ? const Color(0xFFFF1744) : Colors.redAccent,
+    );
+    canvas.drawCircle(
+      const Offset(30, -8),
+      5,
+      Paint()..color = night ? const Color(0xFFFF1744) : Colors.redAccent,
+    );
+  }
+
+  static void _drawVan(Canvas canvas, TrafficVehicle v, bool night) {
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(-30, -42, 60, 44),
+        const Radius.circular(6),
+      ),
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            v.primaryColor,
+            Color.lerp(v.primaryColor, Colors.black, 0.32)!,
+          ],
+        ).createShader(const Rect.fromLTWH(-30, -42, 60, 44)),
+    );
+    canvas.drawCircle(
+      const Offset(-22, -8),
+      4,
+      Paint()..color = night ? const Color(0xFFFF1744) : Colors.redAccent,
+    );
+    canvas.drawCircle(
+      const Offset(22, -8),
       4,
       Paint()..color = night ? const Color(0xFFFF1744) : Colors.redAccent,
     );

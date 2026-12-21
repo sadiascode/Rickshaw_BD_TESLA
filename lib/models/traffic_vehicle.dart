@@ -5,6 +5,8 @@ enum TrafficType {
   cngAuto,
   car,
   motorcycle,
+  truck,
+  van,
   otherRickshaw,
   pedestrian,
 }
@@ -19,6 +21,8 @@ class TrafficVehicle {
   final Color accentColor;
   final String? labelBn;
   bool isHonkedAt;
+  bool isBraking;
+  double wheelSpin;
 
   TrafficVehicle({
     required this.id,
@@ -30,13 +34,17 @@ class TrafficVehicle {
     required this.accentColor,
     this.labelBn,
     this.isHonkedAt = false,
+    this.isBraking = false,
+    this.wheelSpin = 0.0,
   });
 
   double get halfWidth {
     switch (type) {
       case TrafficType.localBus:
-        return 0.20;
+      case TrafficType.truck:
+        return 0.21;
       case TrafficType.car:
+      case TrafficType.van:
         return 0.15;
       case TrafficType.cngAuto:
         return 0.12;

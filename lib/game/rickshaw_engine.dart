@@ -44,7 +44,7 @@ class RickshawEngine extends ChangeNotifier {
 
   // Mode & Location
   GameMode mode = GameMode.career;
-  CameraViewMode cameraMode = CameraViewMode.chase25D;
+  CameraViewMode cameraMode = CameraViewMode.chase3D;
   DhakaLocation currentLocation = DhakaLocations.all.first;
   String currentSubAreaBn = 'নিউ মার্কেট';
   RickshawConfig rickshawConfig = const RickshawConfig();
@@ -137,9 +137,9 @@ class RickshawEngine extends ChangeNotifier {
   }
 
   void toggleCamera() {
-    cameraMode = cameraMode == CameraViewMode.chase25D
+    cameraMode = cameraMode == CameraViewMode.chase3D
         ? CameraViewMode.topDown
-        : CameraViewMode.chase25D;
+        : CameraViewMode.chase3D;
     notifyListeners();
   }
 
