@@ -5,10 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rickshaw_game/core/constants/dhaka_locations.dart';
 import 'package:rickshaw_game/core/localization/app_strings.dart';
 import 'package:rickshaw_game/core/theme/app_theme.dart';
+import 'package:rickshaw_game/features/presentation/gameplay/widgets/mini_music_player.dart';
 import 'package:rickshaw_game/features/presentation/gameplay/widgets/navigation_card.dart';
 import 'package:rickshaw_game/features/presentation/gameplay/widgets/passenger_request_dialog.dart';
-import 'package:rickshaw_game/features/presentation/gameplay/widgets/ride_complete_dialog.dart';
-import 'package:rickshaw_game/features/presentation/music/music_player_screen.dart';
 import 'package:rickshaw_game/game/conversation/conversation_controller.dart';
 import 'package:rickshaw_game/game/painters/minimap_painter.dart';
 import 'package:rickshaw_game/game/painters/road_world_painter.dart';
@@ -35,8 +34,7 @@ class _GameplayScreenState extends ConsumerState<GameplayScreen>
   final FocusNode _focusNode = FocusNode();
 
   bool _pausedForDialog = false;
-  PassengerMission? _completedRideSummary;
-  int _completedBonus = 0;
+  String? _paymentToastText;
 
   @override
   void initState() {
@@ -96,6 +94,13 @@ class _GameplayScreenState extends ConsumerState<GameplayScreen>
     if (settings.weather == WeatherMode.rainy) {
       audio.setRainAmbience(true);
     }
+    // Start Bangladeshi folk music while driving
+    Future.microtask(() {
+      if (!mounted) return;
+      if (!ref.read(musicUiProvider).isPlaying) {
+        ref.read(musicUiProvider.notifier).playTrack(0);
+      }
+    });
 
     _ticker = createTicker(_onTick)..start();
   }
@@ -106,7 +111,7 @@ class _GameplayScreenState extends ConsumerState<GameplayScreen>
         : (elapsed - _lastTick).inMicroseconds / 1000000.0;
     _lastTick = elapsed;
 
-    if (_pausedForDialog || _completedRideSummary != null) return;
+    if (_pausedForDialog) return;
 
     final isRainy = ref.read(settingsProvider).weather == WeatherMode.rainy;
     _engine.update(dt, isRainy: isRainy);
@@ -162,7 +167,6 @@ class _GameplayScreenState extends ConsumerState<GameplayScreen>
     final s = ref.watch(stringsProvider);
     final settings = ref.watch(settingsProvider);
     final profile = ref.watch(profileProvider);
-    final musicUi = ref.watch(musicUiProvider);
     final isBn = settings.language == AppLanguage.bn;
 
     return Focus(
@@ -336,33 +340,10 @@ class _GameplayScreenState extends ConsumerState<GameplayScreen>
                                         color: AppTheme.rickshawGold,
                                       ),
                                     ),
-                                    const SizedBox(width: 4),
-                                    GestureDetector(
-                                      onLongPress: () => Navigator.push(
-                                        context,
-                                        MaterialPageRoute(
-                                          builder: (_) =>
-                                              const MusicPlayerScreen(),
-                                        ),
-                                      ),
-                                      child: IconButton.filled(
-                                        style: IconButton.styleFrom(
-                                          backgroundColor: musicUi.isPlaying
-                                              ? AppTheme.bdGreen
-                                              : Colors.black54,
-                                        ),
-                                        onPressed: () => ref
-                                            .read(musicUiProvider.notifier)
-                                            .toggle(),
-                                        icon: Icon(
-                                          musicUi.isPlaying
-                                              ? Icons.music_note_rounded
-                                              : Icons.music_off_rounded,
-                                        ),
-                                      ),
-                                    ),
                                   ],
                                 ),
+                                const SizedBox(height: 6),
+                                const MiniMusicPlayer(),
                                 const SizedBox(height: 6),
                                 Container(
                                   padding: const EdgeInsets.symmetric(
@@ -497,9 +478,15 @@ class _GameplayScreenState extends ConsumerState<GameplayScreen>
                                   zeroCrash: zeroCrash,
                                 );
                             ref.read(audioServiceProvider).playCoin();
-                            setState(() {
-                              _completedRideSummary = completed;
-                              _completedBonus = bonus;
+                            final totalEarned = completed.estimatedFare + bonus;
+                            final msg = isBn
+                                ? 'ট্রিপ সম্পন্ন! +৳$totalEarned (ভাড়া ৳${completed.estimatedFare} + বোনাস ৳$bonus)'
+                                : 'Ride Paid! +৳$totalEarned (Fare ৳${completed.estimatedFare} + Bonus ৳$bonus)';
+                            setState(() => _paymentToastText = msg);
+                            Future.delayed(const Duration(milliseconds: 1600), () {
+                              if (mounted && _paymentToastText == msg) {
+                                setState(() => _paymentToastText = null);
+                              }
                             });
                           }
                         },
@@ -621,22 +608,49 @@ class _GameplayScreenState extends ConsumerState<GameplayScreen>
                     ),
                   ),
 
-                // Ride Complete Overlay
-                if (_completedRideSummary != null)
-                  Container(
-                    color: Colors.black54,
+                // Fast 1.6s Payment Confirmation Toast (non-blocking)
+                if (_paymentToastText != null)
+                  Positioned(
+                    top: 165,
+                    left: 24,
+                    right: 24,
                     child: Center(
-                      child: RideCompleteDialog(
-                        s: s,
-                        pickupName: _completedRideSummary!.pickup.name(isBn),
-                        destinationName:
-                            _completedRideSummary!.destination.name(isBn),
-                        distanceKm: _completedRideSummary!.totalDistanceKm,
-                        fare: _completedRideSummary!.estimatedFare,
-                        bonus: _completedBonus,
-                        onContinue: () {
-                          setState(() => _completedRideSummary = null);
-                        },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 12,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppTheme.bdGreen.withValues(alpha: 0.96),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: AppTheme.rickshawGold,
+                            width: 2,
+                          ),
+                          boxShadow: const [
+                            BoxShadow(color: Colors.black54, blurRadius: 12),
+                          ],
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.check_circle_rounded,
+                              color: AppTheme.rickshawGold,
+                            ),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Text(
+                                _paymentToastText!,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 13,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),

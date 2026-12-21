@@ -161,13 +161,16 @@ class RoadWorldPainter extends CustomPainter {
     }
 
     // 3. Draw Ground & Curved Road Strips (far to near)
-    final groundColor = engine.currentLocation.isVillage
-        ? (timeOfDay == TimeOfDayMode.night
-            ? const Color(0xFF0E2010)
-            : const Color(0xFF3A5F24))
-        : (timeOfDay == TimeOfDayMode.night
-            ? const Color(0xFF141619)
-            : const Color(0xFF423F3B));
+    final locId = engine.currentLocation.id;
+    final groundColor = timeOfDay == TimeOfDayMode.night
+        ? const Color(0xFF141619)
+        : switch (locId) {
+            'village' => const Color(0xFF3A5F24),
+            'dhanmondi' => const Color(0xFF2D4C2B),
+            'old_dhaka' => const Color(0xFF543C32),
+            'new_market' => const Color(0xFF4A443D),
+            _ => const Color(0xFF423F3B),
+          };
 
     final asphaltBase = _isRainy
         ? const Color(0xFF1E262B)
@@ -577,8 +580,19 @@ class RoadWorldPainter extends CustomPainter {
         Paint()..color = const Color(0xFF388E3C),
       );
     } else {
-      // Multi-story Dhaka concrete/brick building + ground-floor shop
-      final buildingH = 58.0 + prop.stories * 22.0;
+      // Multi-story Dhaka concrete/brick building + location-specific facade
+      final locId = engine.currentLocation.id;
+      final isOldDhaka = locId == 'old_dhaka';
+      final isNewMarket = locId == 'new_market';
+      final isDhanmondi = locId == 'dhanmondi';
+
+      final facadeColor = isOldDhaka
+          ? const Color(0xFF7B3F2E) // Historic Old Dhaka brick-red
+          : (isDhanmondi
+              ? const Color(0xFF607D8B) // Modern Dhanmondi concrete
+              : (isNewMarket ? const Color(0xFF6D4C41) : prop.color));
+
+      final buildingH = (isOldDhaka ? 68.0 : 58.0) + prop.stories * 22.0;
       canvas.drawRRect(
         RRect.fromRectAndRadius(
           Rect.fromLTWH(-40, -buildingH, 80, buildingH),
@@ -589,8 +603,8 @@ class RoadWorldPainter extends CustomPainter {
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: [
-              prop.color,
-              Color.lerp(prop.color, Colors.black, 0.35)!,
+              facadeColor,
+              Color.lerp(facadeColor, Colors.black, 0.35)!,
             ],
           ).createShader(Rect.fromLTWH(-40, -buildingH, 80, buildingH)),
       );
@@ -602,15 +616,47 @@ class RoadWorldPainter extends CustomPainter {
         final winColor = _isNightOrEvening
             ? const Color(0xFFFFE082).withValues(alpha: 0.75)
             : const Color(0xFF263238);
-        canvas.drawRect(Rect.fromLTWH(-28, wy, 18, 12), Paint()..color = winColor);
-        canvas.drawRect(Rect.fromLTWH(10, wy, 18, 12), Paint()..color = winColor);
+        if (isOldDhaka) {
+          // Arched Mughal-style Old Dhaka windows
+          canvas.drawRRect(
+            RRect.fromRectAndCorners(
+              Rect.fromLTWH(-28, wy, 18, 13),
+              topLeft: const Radius.circular(9),
+              topRight: const Radius.circular(9),
+            ),
+            Paint()..color = winColor,
+          );
+          canvas.drawRRect(
+            RRect.fromRectAndCorners(
+              Rect.fromLTWH(10, wy, 18, 13),
+              topLeft: const Radius.circular(9),
+              topRight: const Radius.circular(9),
+            ),
+            Paint()..color = winColor,
+          );
+        } else {
+          canvas.drawRect(Rect.fromLTWH(-28, wy, 18, 12), Paint()..color = winColor);
+          canvas.drawRect(Rect.fromLTWH(10, wy, 18, 12), Paint()..color = winColor);
+        }
       }
 
-      // Ground-floor corrugated tin awning
+      // Ground-floor awning (colorful market awning in New Market, tin in others)
       canvas.drawRect(
         const Rect.fromLTWH(-44, -44, 88, 7),
-        Paint()..color = const Color(0xFF37474F),
+        Paint()
+          ..color = isNewMarket
+              ? const Color(0xFFD84315)
+              : const Color(0xFF37474F),
       );
+
+      // Dhanmondi roadside green tree next to residential block
+      if (isDhanmondi) {
+        canvas.drawCircle(
+          const Offset(34, -26),
+          14,
+          Paint()..color = const Color(0xFF2E7D32),
+        );
+      }
 
       // Bangla Shop Signboard
       if (graphicsQuality != GraphicsQuality.low) {

@@ -280,15 +280,18 @@ class RickshawEngine extends ChangeNotifier {
     }
   }
 
+  static const double metersPerGameKm = 125.0;
+
   void _spawnNextPassenger() {
     final destinations =
         DhakaLocations.all.where((l) => l.id != currentLocation.id).toList();
     final dest = destinations[_rng.nextInt(destinations.length)];
-    final distKm = 1.2 + _rng.nextInt(14) * 0.1;
+    // Tuned so passenger ride takes ~20-25 seconds + 1-2s payment confirmation (~28-30s total)
+    final distKm = 1.15 + _rng.nextInt(4) * 0.1;
     final fare = (currentLocation.baseFare + distKm * 22).round();
     final bonus = mode == GameMode.challenge ? 40 : 15;
-    final spawnZ = roadZ + 48.0;
-    final destZ = spawnZ + distKm * 180.0;
+    final spawnZ = roadZ + 42.0;
+    final destZ = spawnZ + distKm * metersPerGameKm;
 
     final names = ['করিম সাহেব', 'নুসরাত আপু', 'তানভীর ভাই', 'রহিমা খালা', 'সাকিব'];
     final name = names[_rng.nextInt(names.length)];
@@ -330,7 +333,7 @@ class RickshawEngine extends ChangeNotifier {
     final waypoints = roadNetwork.getWaypointsBn(m.pickup, m.destination);
     roadNetwork.appendRouteSegments(
       startZ: roadNetwork.segments.isEmpty ? roadZ : roadNetwork.segments.last.zEnd,
-      totalMeters: m.totalDistanceKm * 180.0 + 120.0,
+      totalMeters: m.totalDistanceKm * metersPerGameKm + 100.0,
       fromLocationId: m.pickup.id,
       toLocationId: m.destination.id,
       waypointsBn: waypoints,
@@ -553,7 +556,7 @@ class RickshawEngine extends ChangeNotifier {
         }
 
         final remMeters = (m.destinationRoadZ - roadZ).clamp(0.0, 9999.0);
-        final remKm = remMeters / 180.0;
+        final remKm = remMeters / metersPerGameKm;
         activeMission = m.copyWith(remainingDistanceKm: remKm);
 
         final progress = 1.0 - (remKm / m.totalDistanceKm);
