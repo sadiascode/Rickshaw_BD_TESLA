@@ -72,14 +72,28 @@ class AudioService {
     }
   }
 
+  Future<void> pauseMusic() async {
+    try {
+      await _musicPlayer.pause();
+    } catch (_) {}
+    _isPlayingMusic = false;
+  }
+
+  Future<void> resumeMusic() async {
+    try {
+      await _musicPlayer.resume();
+      _isPlayingMusic = true;
+    } catch (e) {
+      debugPrint('Music resume note: $e');
+      await playMusic(_currentTrackIndex);
+    }
+  }
+
   Future<void> toggleMusic() async {
     if (_isPlayingMusic) {
-      try {
-        await _musicPlayer.pause();
-      } catch (_) {}
-      _isPlayingMusic = false;
+      await pauseMusic();
     } else {
-      await playMusic(_currentTrackIndex);
+      await resumeMusic();
     }
   }
 
