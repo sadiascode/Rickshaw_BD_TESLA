@@ -8,6 +8,7 @@ import 'package:rickshaw_game/game/road/road_network.dart';
 import 'package:rickshaw_game/game/road/road_segment.dart';
 import 'package:rickshaw_game/main.dart';
 import 'package:rickshaw_game/models/game_mode.dart';
+import 'package:rickshaw_game/models/music_track.dart';
 import 'package:rickshaw_game/models/passenger_mission.dart';
 import 'package:rickshaw_game/models/rickshaw_config.dart';
 import 'package:rickshaw_game/services/voice_nav_service.dart';
@@ -67,6 +68,39 @@ void main() {
     expect(completed!.estimatedFare, 90);
   });
 
+  test('Accepted ride lays Dhaka waypoints on the road before drop-off', () {
+    final engine = RickshawEngine();
+    engine.initSession(
+      gameMode: GameMode.career,
+      location: DhakaLocations.byId('new_market'),
+      config: const RickshawConfig(),
+      sensitivity: 1.0,
+    );
+    for (var n = 0; n < 12; n++) {
+      engine.acceptMission(agreedFare: 90);
+      final mission = engine.activeMission!;
+
+      final areas = <String>{};
+      for (var z = engine.roadZ;
+          z <= mission.destinationRoadZ;
+          z += RoadNetwork.segmentLength) {
+        final area = engine.roadNetwork.segmentAt(z).subAreaBn;
+        if (area != null) areas.add(area);
+      }
+
+      final waypoints = engine.roadNetwork.getWaypointsBn(
+        mission.pickup,
+        mission.destination,
+      );
+      expect(areas, containsAll(waypoints));
+      expect(
+        engine.roadNetwork.segmentAt(mission.destinationRoadZ).locationId,
+        mission.destination.id,
+      );
+      engine.rejectMission();
+    }
+  });
+
   test('Two-way Bangla conversation & fare negotiation flow', () async {
     final voice = VoiceNavService();
     final conv = ConversationController(voiceService: voice, ttsEnabled: false);
@@ -107,5 +141,30 @@ void main() {
     );
     expect(conv.stage, NegotiationStage.accepted);
     expect(agreed, 80);
+  });
+
+  test('Bangladeshi music collection covers all 4 artist/genre groups', () {
+    expect(
+      MusicTrack.playlist.any((t) => t.collection == MusicCollection.jamesRock),
+      isTrue,
+    );
+    expect(
+      MusicTrack.playlist
+          .any((t) => t.collection == MusicCollection.lalonKonnaSumi),
+      isTrue,
+    );
+    expect(
+      MusicTrack.playlist.any((t) => t.collection == MusicCollection.lokogiti),
+      isTrue,
+    );
+    expect(
+      MusicTrack.playlist.any((t) => t.collection == MusicCollection.baul),
+      isTrue,
+    );
+    for (final track in MusicTrack.playlist) {
+      expect(track.titleBn.isNotEmpty, isTrue);
+      expect(track.artistBn.isNotEmpty, isTrue);
+      expect(track.assetPath.startsWith('audio/'), isTrue);
+    }
   });
 }

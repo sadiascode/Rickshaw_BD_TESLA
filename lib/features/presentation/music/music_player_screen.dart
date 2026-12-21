@@ -5,17 +5,41 @@ import 'package:rickshaw_game/core/theme/app_theme.dart';
 import 'package:rickshaw_game/models/music_track.dart';
 import 'package:rickshaw_game/state/game_providers.dart';
 
-class MusicPlayerScreen extends ConsumerWidget {
+class MusicPlayerScreen extends ConsumerStatefulWidget {
   const MusicPlayerScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<MusicPlayerScreen> createState() => _MusicPlayerScreenState();
+}
+
+class _MusicPlayerScreenState extends ConsumerState<MusicPlayerScreen> {
+  MusicCollection? _selectedCollection;
+
+  String _collectionLabel(MusicCollection? col, bool isBn) {
+    return switch (col) {
+      null => isBn ? 'সব গান' : 'All',
+      MusicCollection.jamesRock => isBn ? 'জেমস (রক)' : 'James (Rock)',
+      MusicCollection.lalonKonnaSumi =>
+        isBn ? 'লালন কন্যা সুমি' : 'Lalon Konna Sumi',
+      MusicCollection.lokogiti => isBn ? 'লোকগীতি' : 'Lokogiti',
+      MusicCollection.baul => isBn ? 'বাউল গান' : 'Baul',
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final s = ref.watch(stringsProvider);
     final isBn = ref.watch(settingsProvider).language == AppLanguage.bn;
     final musicUi = ref.watch(musicUiProvider);
     final musicNotifier = ref.read(musicUiProvider.notifier);
     final settings = ref.watch(settingsProvider);
     final currentTrack = MusicTrack.playlist[musicUi.trackIndex];
+
+    final filtered = _selectedCollection == null
+        ? MusicTrack.playlist
+        : MusicTrack.playlist
+            .where((t) => t.collection == _selectedCollection)
+            .toList();
 
     return Scaffold(
       appBar: AppBar(title: Text(s.music)),
@@ -48,9 +72,9 @@ class MusicPlayerScreen extends ConsumerWidget {
                         color: AppTheme.bdRed,
                         borderRadius: BorderRadius.circular(8),
                       ),
-                      child: const Text(
-                        'FM 98.4 DHAKA • NOW PLAYING',
-                        style: TextStyle(
+                      child: Text(
+                        '${currentTrack.genreBn} • ${currentTrack.genreEn}',
+                        style: const TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.bold,
                         ),
@@ -62,31 +86,36 @@ class MusicPlayerScreen extends ConsumerWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 16),
                 const CircleAvatar(
-                  radius: 36,
+                  radius: 34,
                   backgroundColor: AppTheme.bdGreen,
                   child: Icon(
                     Icons.music_note_rounded,
-                    size: 40,
+                    size: 38,
                     color: AppTheme.rickshawGold,
                   ),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
                 Text(
-                  isBn ? currentTrack.titleBn : currentTrack.titleEn,
+                  currentTrack.titleBn,
                   textAlign: TextAlign.center,
                   style: const TextStyle(
-                    fontSize: 20,
+                    fontSize: 19,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 2),
                 Text(
-                  '${currentTrack.artist} • ${currentTrack.category}',
-                  style: const TextStyle(fontSize: 12, color: Colors.white70),
+                  isBn ? currentTrack.artistBn : currentTrack.artistEn,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: AppTheme.rickshawGold,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 16),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
@@ -117,7 +146,7 @@ class MusicPlayerScreen extends ConsumerWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
                 Row(
                   children: [
                     const Icon(Icons.volume_down, size: 18),
@@ -135,19 +164,54 @@ class MusicPlayerScreen extends ConsumerWidget {
               ],
             ),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 16),
+
+          // Artist & Genre Filter Chips
+          SizedBox(
+            height: 40,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: [
+                null,
+                ...MusicCollection.values,
+              ].map((col) {
+                final selected = _selectedCollection == col;
+                return Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    label: Text(_collectionLabel(col, isBn)),
+                    selected: selected,
+                    selectedColor: AppTheme.bdGreen,
+                    onSelected: (_) => setState(() => _selectedCollection = col),
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+          const SizedBox(height: 12),
+
           Text(
-            isBn ? 'বাংলা প্লেলিস্ট' : 'Bangladeshi Playlist',
+            isBn
+                ? 'বাংলাদেশি গানের সংগ্রহ (শিল্পী ও ধরন অনুযায়ী)'
+                : 'Bangladeshi Music Collection (By Artist & Genre)',
             style: const TextStyle(
-              fontSize: 16,
+              fontSize: 15,
               fontWeight: FontWeight.bold,
               color: AppTheme.rickshawGold,
             ),
           ),
-          const SizedBox(height: 8),
-          ...List.generate(MusicTrack.playlist.length, (i) {
-            final t = MusicTrack.playlist[i];
-            final active = i == musicUi.trackIndex;
+          const SizedBox(height: 4),
+          Text(
+            isBn
+                ? 'দ্রষ্টব্য: কপিরাইট সুরক্ষার জন্য জেমস ও লালন কন্যা সুমির প্লেলিস্টে মৌলিক ইন্সট্রুমেন্টাল সুর যুক্ত রয়েছে।'
+                : 'Note: Artist collections use original tribute instrumentals unless authorized recordings are provided.',
+            style: const TextStyle(fontSize: 11, color: Colors.white60),
+          ),
+          const SizedBox(height: 10),
+
+          ...filtered.map((t) {
+            final globalIndex = MusicTrack.playlist.indexOf(t);
+            final active = globalIndex == musicUi.trackIndex;
             return Card(
               child: ListTile(
                 leading: Icon(
@@ -156,15 +220,20 @@ class MusicPlayerScreen extends ConsumerWidget {
                       : Icons.audiotrack_rounded,
                   color: active ? AppTheme.rickshawGold : Colors.white70,
                 ),
-                title: Text(isBn ? t.titleBn : t.titleEn),
-                subtitle: Text('${t.category} • ${t.artist}'),
+                title: Text(
+                  t.titleBn,
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                subtitle: Text(
+                  '${isBn ? t.artistBn : t.artistEn} • ${isBn ? t.genreBn : t.genreEn}',
+                ),
                 trailing: active
                     ? const Chip(
                         label: Text('ON AIR', style: TextStyle(fontSize: 10)),
                         backgroundColor: AppTheme.bdGreen,
                       )
                     : null,
-                onTap: () => musicNotifier.playTrack(i),
+                onTap: () => musicNotifier.playTrack(globalIndex),
               ),
             );
           }),

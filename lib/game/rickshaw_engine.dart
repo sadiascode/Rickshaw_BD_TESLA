@@ -331,13 +331,25 @@ class RickshawEngine extends ChangeNotifier {
 
     // Build connected multi-zone route segments ahead!
     final waypoints = roadNetwork.getWaypointsBn(m.pickup, m.destination);
-    roadNetwork.appendRouteSegments(
-      startZ: roadNetwork.segments.isEmpty ? roadZ : roadNetwork.segments.last.zEnd,
-      totalMeters: m.totalDistanceKm * metersPerGameKm + 100.0,
+    // Spread waypoints across the actual pickup-to-drop distance. A longer
+    // span pushes the later stops past destinationRoadZ, so the ride ends
+    // before the player reaches them.
+    roadNetwork.rebuildAhead(
+      fromZ: roadZ,
+      totalMeters: m.destinationRoadZ - roadZ,
       fromLocationId: m.pickup.id,
       toLocationId: m.destination.id,
       waypointsBn: waypoints,
     );
+    if (roadNetwork.segments.isNotEmpty) {
+      roadNetwork.appendRouteSegments(
+        startZ: roadNetwork.segments.last.zEnd,
+        totalMeters: 240,
+        fromLocationId: m.destination.id,
+        toLocationId: m.destination.id,
+        waypointsBn: [m.destination.nameBn],
+      );
+    }
 
     if (mode == GameMode.challenge && activeMission!.timeLimitSeconds != null) {
       challengeTimeRemaining = activeMission!.timeLimitSeconds;

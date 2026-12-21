@@ -48,6 +48,7 @@ class _GameplayScreenState extends ConsumerState<GameplayScreen>
 
     _conversation = ConversationController(
       voiceService: ref.read(voiceNavServiceProvider),
+      audioService: ref.read(audioServiceProvider),
       ttsEnabled: settings.voiceNavigationEnabled,
     );
 

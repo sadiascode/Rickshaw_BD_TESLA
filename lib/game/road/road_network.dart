@@ -158,6 +158,29 @@ class RoadNetwork {
     return segments[idx];
   }
 
+  /// Drops segments at or beyond [fromZ] and lays the trip route there.
+  ///
+  /// The road is pre-filled far ahead of the player. Appending at the
+  /// network's end would place waypoints past a short drop-off, so the
+  /// ride would never enter them.
+  void rebuildAhead({
+    required double fromZ,
+    required double totalMeters,
+    required String fromLocationId,
+    required String toLocationId,
+    required List<String> waypointsBn,
+  }) {
+    segments.removeWhere((s) => s.zStart >= fromZ - 0.001);
+    final startZ = segments.isEmpty ? fromZ : segments.last.zEnd;
+    appendRouteSegments(
+      startZ: startZ,
+      totalMeters: totalMeters,
+      fromLocationId: fromLocationId,
+      toLocationId: toLocationId,
+      waypointsBn: waypointsBn,
+    );
+  }
+
   void ensureAhead(double currentZ, String locationId) {
     if (segments.isEmpty) {
       initForLocation(locationId);

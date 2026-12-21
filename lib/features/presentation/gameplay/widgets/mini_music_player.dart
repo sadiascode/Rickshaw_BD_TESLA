@@ -26,7 +26,7 @@ class _MiniMusicPlayerState extends ConsumerState<MiniMusicPlayer> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: AppTheme.surfaceDark.withValues(alpha: 0.90),
+        color: AppTheme.surfaceDark.withValues(alpha: 0.92),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
           color: AppTheme.rickshawGold.withValues(alpha: 0.65),
@@ -45,16 +45,31 @@ class _MiniMusicPlayerState extends ConsumerState<MiniMusicPlayer> {
               ),
               const SizedBox(width: 6),
               ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 118),
-                child: Text(
-                  isBn ? track.titleBn : track.titleEn,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white,
-                  ),
+                constraints: const BoxConstraints(maxWidth: 132),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      track.titleBn,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                      ),
+                    ),
+                    Text(
+                      isBn ? track.artistBn : track.artistEn,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 9,
+                        color: AppTheme.rickshawGold,
+                      ),
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(width: 4),
@@ -84,7 +99,7 @@ class _MiniMusicPlayerState extends ConsumerState<MiniMusicPlayer> {
           ),
           if (_showVolume)
             SizedBox(
-              width: 190,
+              width: 210,
               height: 26,
               child: Slider(
                 value: settings.musicVolume,

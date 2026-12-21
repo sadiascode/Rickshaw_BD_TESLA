@@ -11,9 +11,11 @@ class AudioService {
   double _musicVolume = 0.7;
   double _sfxVolume = 0.85;
   bool _isPlayingMusic = false;
+  bool _isDucked = false;
   int _currentTrackIndex = 0;
 
   bool get isPlayingMusic => _isPlayingMusic;
+  bool get isDucked => _isDucked;
   int get currentTrackIndex => _currentTrackIndex;
   MusicTrack get currentTrack => MusicTrack.playlist[_currentTrackIndex];
 
@@ -29,10 +31,21 @@ class AudioService {
     }
   }
 
+  double get _effectiveMusicVolume =>
+      _isDucked ? (_musicVolume * 0.22).clamp(0.0, 1.0) : _musicVolume;
+
   Future<void> setMusicVolume(double vol) async {
     _musicVolume = vol.clamp(0.0, 1.0);
     try {
-      await _musicPlayer.setVolume(_musicVolume);
+      await _musicPlayer.setVolume(_effectiveMusicVolume);
+    } catch (_) {}
+  }
+
+  Future<void> duckMusic(bool duck) async {
+    if (_isDucked == duck) return;
+    _isDucked = duck;
+    try {
+      await _musicPlayer.setVolume(_effectiveMusicVolume);
     } catch (_) {}
   }
 
@@ -51,7 +64,7 @@ class AudioService {
     try {
       await _musicPlayer.stop();
       await _musicPlayer.play(AssetSource(currentTrack.assetPath));
-      await _musicPlayer.setVolume(_musicVolume);
+      await _musicPlayer.setVolume(_effectiveMusicVolume);
       _isPlayingMusic = true;
     } catch (e) {
       debugPrint('Music play note: $e');

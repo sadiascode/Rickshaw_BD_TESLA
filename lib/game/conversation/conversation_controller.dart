@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:rickshaw_game/game/conversation/dialogue_manager.dart';
 import 'package:rickshaw_game/models/passenger_mission.dart';
+import 'package:rickshaw_game/services/audio_service.dart';
 import 'package:rickshaw_game/services/voice_nav_service.dart';
 
 enum NegotiationStage {
@@ -25,10 +26,12 @@ class SubtitleLine {
 
 class ConversationController extends ChangeNotifier {
   final VoiceNavService voiceService;
+  final AudioService? audioService;
   bool ttsEnabled;
 
   ConversationController({
     required this.voiceService,
+    this.audioService,
     this.ttsEnabled = true,
   });
 
@@ -48,6 +51,7 @@ class ConversationController extends ChangeNotifier {
 
   Future<void> skipSubtitle() async {
     await voiceService.skipCurrent();
+    await audioService?.duckMusic(false);
     activeSubtitle = null;
     notifyListeners();
   }
@@ -64,6 +68,7 @@ class ConversationController extends ChangeNotifier {
       enabled: ttsEnabled,
       pitchOverride: pitchOverride,
       onStart: () {
+        audioService?.duckMusic(true);
         activeSubtitle = SubtitleLine(
           speaker: speaker,
           speakerNameBn: speakerNameBn,
@@ -74,6 +79,7 @@ class ConversationController extends ChangeNotifier {
       onComplete: () {
         if (activeSubtitle?.textBn == textBn) {
           activeSubtitle = null;
+          audioService?.duckMusic(false);
           notifyListeners();
         }
       },
