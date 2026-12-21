@@ -162,7 +162,7 @@ class RickshawEngine extends ChangeNotifier {
         type: TrafficType.localBus,
         laneX: laneX,
         roadZ: z,
-        speed: isOncoming ? -6.2 : 5.4,
+        speed: isOncoming ? -8.5 : 7.5,
         primaryColor: _rng.nextBool()
             ? const Color(0xFFB71C1C)
             : const Color(0xFF1B5E20),
@@ -175,7 +175,7 @@ class RickshawEngine extends ChangeNotifier {
         type: TrafficType.cngAuto,
         laneX: laneX,
         roadZ: z,
-        speed: isOncoming ? -7.2 : 6.6,
+        speed: isOncoming ? -9.5 : 8.5,
         primaryColor: const Color(0xFF1B5E20),
         accentColor: const Color(0xFFFFB800),
         labelBn: 'CNG',
@@ -186,7 +186,7 @@ class RickshawEngine extends ChangeNotifier {
         type: TrafficType.otherRickshaw,
         laneX: laneX,
         roadZ: z,
-        speed: isOncoming ? -4.0 : 3.8,
+        speed: isOncoming ? -5.5 : 5.0,
         primaryColor: const [
           Color(0xFFC62828),
           Color(0xFF00695C),
@@ -201,7 +201,7 @@ class RickshawEngine extends ChangeNotifier {
         type: TrafficType.car,
         laneX: laneX,
         roadZ: z,
-        speed: isOncoming ? -8.4 : 7.6,
+        speed: isOncoming ? -11.0 : 10.0,
         primaryColor: const [
           Color(0xFFB0BEC5),
           Color(0xFF263238),
@@ -210,15 +210,45 @@ class RickshawEngine extends ChangeNotifier {
         ][_rng.nextInt(4)],
         accentColor: Colors.white,
       );
-    } else if (roll < 0.93) {
+    } else if (roll < 0.88) {
       return TrafficVehicle(
         id: id,
         type: TrafficType.motorcycle,
         laneX: laneX,
         roadZ: z,
-        speed: isOncoming ? -9.2 : 8.5,
+        speed: isOncoming ? -12.0 : 11.0,
         primaryColor: const Color(0xFF1C1C1C),
         accentColor: const Color(0xFFD50000),
+      );
+    } else if (roll < 0.95) {
+      return TrafficVehicle(
+        id: id,
+        type: TrafficType.truck,
+        laneX: laneX,
+        roadZ: z,
+        speed: isOncoming ? -7.0 : 6.5,
+        primaryColor: const [
+          Color(0xFF424242),
+          Color(0xFF37474F),
+          Color(0xFF263238),
+        ][_rng.nextInt(3)],
+        accentColor: const Color(0xFFFF6F00),
+        labelBn: _rng.nextBool() ? 'মালবাহী' : 'ট্রাক',
+      );
+    } else if (roll < 0.98) {
+      return TrafficVehicle(
+        id: id,
+        type: TrafficType.van,
+        laneX: laneX,
+        roadZ: z,
+        speed: isOncoming ? -9.0 : 8.2,
+        primaryColor: const [
+          Color(0xFFFFC107),
+          Color(0xFF795548),
+          Color(0xFF607D8B),
+        ][_rng.nextInt(3)],
+        accentColor: Colors.white,
+        labelBn: 'মিনি ভ্যান',
       );
     } else {
       final crossing = _rng.nextBool();
@@ -287,7 +317,7 @@ class RickshawEngine extends ChangeNotifier {
         DhakaLocations.all.where((l) => l.id != currentLocation.id).toList();
     final dest = destinations[_rng.nextInt(destinations.length)];
     // Tuned so passenger ride takes ~20-25 seconds + 1-2s payment confirmation (~28-30s total)
-    final distKm = 1.15 + _rng.nextInt(4) * 0.1;
+    final distKm = 1.8 + _rng.nextInt(5) * 0.12;
     final fare = (currentLocation.baseFare + distKm * 22).round();
     final bonus = mode == GameMode.challenge ? 40 : 15;
     final spawnZ = roadZ + 42.0;
@@ -405,8 +435,8 @@ class RickshawEngine extends ChangeNotifier {
 
     // 1. Speed & Acceleration
     final maxSpeedMs = rickshawConfig.effectiveMaxSpeedKmh / 3.6;
-    final accelRate = 4.2 * rickshawConfig.effectiveAccel;
-    final brakeRate = 9.8 * rickshawConfig.effectiveBrake;
+    final accelRate = 6.5 * rickshawConfig.effectiveAccel;
+    final brakeRate = 12.0 * rickshawConfig.effectiveBrake;
     final rainGrip = isRainy ? 0.85 : 1.0;
 
     if (isAccelerating) {
@@ -414,7 +444,7 @@ class RickshawEngine extends ChangeNotifier {
     } else if (isBraking) {
       speedMs = (speedMs - brakeRate * rainGrip * dt).clamp(0.0, maxSpeedMs);
     } else {
-      speedMs = (speedMs - 1.5 * dt).clamp(0.0, maxSpeedMs);
+      speedMs = (speedMs - 0.8 * dt).clamp(0.0, maxSpeedMs);
     }
 
     // 2. Steering + Centrifugal Curve Drift
