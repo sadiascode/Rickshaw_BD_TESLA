@@ -10,18 +10,25 @@ class RickshawRenderer {
     RickshawConfig config, {
     required double wheelRotation,
     required double steerVisual,
+    required double suspensionBounce,
     required bool hasPassenger,
     required bool isNightOrEvening,
   }) {
     canvas.save();
-    canvas.translate(center.dx, center.dy);
-    canvas.rotate(steerVisual * 0.09);
+    canvas.translate(center.dx, center.dy + suspensionBounce);
+    canvas.rotate(steerVisual * 0.10);
     canvas.scale(scale);
 
-    // Shadow on asphalt
+    // Realistic soft ground shadow (stays slightly below suspension)
     canvas.drawOval(
-      Rect.fromCenter(center: const Offset(0, 44), width: 112, height: 22),
-      Paint()..color = Colors.black.withValues(alpha: 0.45),
+      Rect.fromCenter(
+        center: Offset(0, 44 - suspensionBounce * 0.5),
+        width: 118,
+        height: 24,
+      ),
+      Paint()
+        ..color = Colors.black.withValues(alpha: 0.52)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
     );
 
     // Headlight beam in evening/night
@@ -31,100 +38,198 @@ class RickshawRenderer {
           begin: Alignment.bottomCenter,
           end: Alignment.topCenter,
           colors: [
-            const Color(0xFFFFF59D).withValues(alpha: 0.42),
+            const Color(0xFFFFF59D).withValues(alpha: 0.45),
             const Color(0xFFFFF59D).withValues(alpha: 0.0),
           ],
-        ).createShader(const Rect.fromLTWH(-70, -180, 140, 160));
+        ).createShader(const Rect.fromLTWH(-80, -195, 160, 175));
       final beamPath = Path()
         ..moveTo(-14, -20)
-        ..lineTo(-75, -180)
-        ..lineTo(75, -180)
+        ..lineTo(-82, -195)
+        ..lineTo(82, -195)
         ..lineTo(14, -20)
         ..close();
       canvas.drawPath(beamPath, beamPaint);
     }
 
-    // Left & Right Rear Wheels with spinning spokes
-    _drawWheel(canvas, const Offset(-44, 22), wheelRotation, config.wheelDesign);
-    _drawWheel(canvas, const Offset(44, 22), wheelRotation, config.wheelDesign);
-
-    // Axle
+    // Steel Rear Axle & Leaf Springs
     canvas.drawLine(
-      const Offset(-44, 22),
-      const Offset(44, 22),
+      const Offset(-46, 22),
+      const Offset(46, 22),
       Paint()
-        ..color = Colors.grey.shade400
-        ..strokeWidth = 4,
+        ..color = const Color(0xFF78909C)
+        ..strokeWidth = 4.5,
+    );
+    // Chain & Pedal Crank Assembly (center-bottom)
+    final pedalY = 26 + sin(wheelRotation) * 6;
+    canvas.drawLine(
+      const Offset(-4, 18),
+      Offset(-4, pedalY),
+      Paint()
+        ..color = const Color(0xFFB0BEC5)
+        ..strokeWidth = 3,
+    );
+    canvas.drawRect(
+      Rect.fromCenter(center: Offset(-8, pedalY), width: 10, height: 4),
+      Paint()..color = const Color(0xFF212121),
     );
 
-    // Rickshaw Body (lower carriage)
+    // Left & Right Rear Spoked Wheels + Mudguards
+    _drawWheel(canvas, const Offset(-46, 22), wheelRotation, config.wheelDesign);
+    _drawWheel(canvas, const Offset(46, 22), wheelRotation, config.wheelDesign);
+
+    // Steel Mudguards
+    final mudPaint = Paint()
+      ..color = config.bodyColor.withValues(alpha: 0.9)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 5;
+    canvas.drawArc(
+      const Rect.fromLTWH(-54, -2, 16, 26),
+      pi,
+      pi,
+      false,
+      mudPaint,
+    );
+    canvas.drawArc(
+      const Rect.fromLTWH(38, -2, 16, 26),
+      pi,
+      pi,
+      false,
+      mudPaint,
+    );
+
+    // Rickshaw Body (shaded metal/wood carriage)
     final bodyRect = RRect.fromRectAndRadius(
       const Rect.fromLTWH(-38, -22, 76, 46),
-      const Radius.circular(10),
+      const Radius.circular(8),
     );
-    canvas.drawRRect(bodyRect, Paint()..color = config.bodyColor);
+    canvas.drawRRect(
+      bodyRect,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            config.bodyColor,
+            Color.lerp(config.bodyColor, Colors.black, 0.35)!,
+          ],
+        ).createShader(const Rect.fromLTWH(-38, -22, 76, 46)),
+    );
     canvas.drawRRect(
       bodyRect,
       Paint()
         ..color = const Color(0xFFFFB800)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.5,
+        ..strokeWidth = 2.2,
     );
 
-    // Traditional Rear-Panel Artwork
-    _drawRearArt(canvas, const Rect.fromLTWH(-30, -14, 60, 30), config.rearArt);
+    // Traditional Hand-Painted Rear Panel Art
+    _drawRearArt(canvas, const Rect.fromLTWH(-31, -15, 62, 31), config.rearArt);
 
-    // Seat & Passenger silhouette (visible above rear panel)
+    // Rear Passenger Seat & Passenger Silhouette
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(-28, -28, 56, 8),
+        const Radius.circular(3),
+      ),
+      Paint()..color = const Color(0xFF4E342E),
+    );
     if (hasPassenger) {
       // Passenger torso & head sitting inside
       canvas.drawRRect(
         RRect.fromRectAndRadius(
-          const Rect.fromLTWH(-14, -46, 28, 24),
-          const Radius.circular(8),
+          const Rect.fromLTWH(-15, -48, 30, 22),
+          const Radius.circular(7),
         ),
-        Paint()..color = const Color(0xFF1565C0),
+        Paint()
+          ..shader = const LinearGradient(
+            colors: [Color(0xFF1E88E5), Color(0xFF0D47A1)],
+          ).createShader(const Rect.fromLTWH(-15, -48, 30, 22)),
       );
       canvas.drawCircle(
-        const Offset(0, -54),
-        10,
-        Paint()..color = const Color(0xFFD7A87E),
+        const Offset(0, -56),
+        9.5,
+        Paint()..color = const Color(0xFFC68E62),
+      );
+      canvas.drawArc(
+        const Rect.fromLTWH(-9.5, -66, 19, 12),
+        pi,
+        pi,
+        true,
+        Paint()..color = const Color(0xFF1A1A1A),
       );
     }
 
-    // Colorful Folded/Raised Hood
+    // Fabric Hood with Shaded Pleats & Brass Frame
     final hoodPath = Path()
       ..moveTo(-42, -20)
-      ..quadraticBezierTo(-46, -72, 0, -78)
-      ..quadraticBezierTo(46, -72, 42, -20)
+      ..quadraticBezierTo(-45, -74, 0, -80)
+      ..quadraticBezierTo(45, -74, 42, -20)
       ..close();
-    canvas.drawPath(hoodPath, Paint()..color = config.hoodColor);
+    canvas.drawPath(
+      hoodPath,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            config.hoodColor,
+            Color.lerp(config.hoodColor, Colors.black, 0.38)!,
+          ],
+        ).createShader(const Rect.fromLTWH(-45, -80, 90, 60)),
+    );
     canvas.drawPath(
       hoodPath,
       Paint()
         ..color = const Color(0xFFFFD54F)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.5,
+        ..strokeWidth = 2.2,
     );
 
-    // Hood ribs
+    // Hood structural ribs
     final ribPaint = Paint()
-      ..color = Colors.black.withValues(alpha: 0.22)
-      ..strokeWidth = 1.8
+      ..color = Colors.black.withValues(alpha: 0.28)
+      ..strokeWidth = 1.6
       ..style = PaintingStyle.stroke;
     canvas.drawArc(
-      const Rect.fromLTWH(-34, -70, 68, 52),
+      const Rect.fromLTWH(-36, -72, 72, 54),
+      pi,
+      pi,
+      false,
+      ribPaint,
+    );
+    canvas.drawArc(
+      const Rect.fromLTWH(-26, -60, 52, 42),
       pi,
       pi,
       false,
       ribPaint,
     );
 
-    // Driver head & shoulders peeking above center
-    canvas.drawCircle(
-      Offset(steerVisual * 4, -84),
-      7.5,
-      Paint()..color = const Color(0xFF263238),
+    // Driver (cycle rickshaw puller) leaning into turns
+    canvas.save();
+    canvas.translate(steerVisual * 5, 0);
+    // Driver torso (lungi/shirt)
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(-9, -82, 18, 16),
+        const Radius.circular(5),
+      ),
+      Paint()..color = const Color(0xFF006A4E),
     );
+    // Driver head + gamcha/cap
+    canvas.drawCircle(
+      const Offset(0, -89),
+      7,
+      Paint()..color = const Color(0xFFBC8054),
+    );
+    canvas.drawArc(
+      const Rect.fromLTWH(-7, -96, 14, 9),
+      pi,
+      pi,
+      true,
+      Paint()..color = const Color(0xFFB71C1C),
+    );
+    canvas.restore();
 
     // Decorative Fairy Lights
     if (config.decorativeLights) {
@@ -137,11 +242,11 @@ class RickshawRenderer {
       for (var i = 0; i < 7; i++) {
         final t = i / 6.0;
         final lx = -34 + t * 68;
-        final ly = -22 - sin(t * pi) * 48;
+        final ly = -22 - sin(t * pi) * 50;
         final c = lightColors[i % lightColors.length];
         canvas.drawCircle(
           Offset(lx, ly),
-          isNightOrEvening ? 3.5 : 2.3,
+          isNightOrEvening ? 3.5 : 2.2,
           Paint()..color = c,
         );
       }
@@ -149,13 +254,13 @@ class RickshawRenderer {
 
     // Rear mudguard reflectors
     canvas.drawCircle(
-      const Offset(-32, 16),
-      4,
+      const Offset(-33, 15),
+      3.5,
       Paint()..color = const Color(0xFFF42A41),
     );
     canvas.drawCircle(
-      const Offset(32, 16),
-      4,
+      const Offset(33, 15),
+      3.5,
       Paint()..color = const Color(0xFFF42A41),
     );
 
@@ -175,7 +280,6 @@ class RickshawRenderer {
     canvas.rotate(steerVisual * 0.18);
     canvas.scale(scale);
 
-    // Shadow
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         const Rect.fromLTWH(-24, -36, 48, 76),
@@ -183,8 +287,6 @@ class RickshawRenderer {
       ),
       Paint()..color = Colors.black45,
     );
-
-    // Front wheel
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         const Rect.fromLTWH(-4, -44, 8, 22),
@@ -192,8 +294,6 @@ class RickshawRenderer {
       ),
       Paint()..color = Colors.black87,
     );
-
-    // Rear wheels
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         const Rect.fromLTWH(-28, 6, 8, 26),
@@ -208,8 +308,6 @@ class RickshawRenderer {
       ),
       Paint()..color = Colors.black87,
     );
-
-    // Hood / Canopy
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         const Rect.fromLTWH(-22, -10, 44, 42),
@@ -217,8 +315,6 @@ class RickshawRenderer {
       ),
       Paint()..color = config.hoodColor,
     );
-
-    // Body trim
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         const Rect.fromLTWH(-18, -6, 36, 34),
@@ -229,8 +325,6 @@ class RickshawRenderer {
         ..style = PaintingStyle.stroke
         ..strokeWidth = 3,
     );
-
-    // Driver
     canvas.drawCircle(
       const Offset(0, -20),
       8,
@@ -243,7 +337,6 @@ class RickshawRenderer {
         Paint()..color = const Color(0xFFFFB800),
       );
     }
-
     canvas.restore();
   }
 
@@ -257,31 +350,30 @@ class RickshawRenderer {
         ? const Color(0xFFFFB800)
         : (design == WheelDesign.neonAlloy
             ? const Color(0xFF00E5FF)
-            : Colors.grey.shade300);
+            : const Color(0xFFCFD8DC));
 
     canvas.drawOval(
-      Rect.fromCenter(center: center, width: 14, height: 42),
+      Rect.fromCenter(center: center, width: 13, height: 44),
       Paint()
-        ..color = const Color(0xFF1A1A1A)
+        ..color = const Color(0xFF151515)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 5,
     );
     canvas.drawOval(
-      Rect.fromCenter(center: center, width: 10, height: 34),
+      Rect.fromCenter(center: center, width: 9, height: 36),
       Paint()
         ..color = rimColor
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.6,
     );
 
-    // Rotating spokes
     final spokePaint = Paint()
       ..color = rimColor.withValues(alpha: 0.85)
-      ..strokeWidth = 1.2;
-    for (var i = 0; i < 4; i++) {
-      final a = rotation + i * (pi / 4);
+      ..strokeWidth = 1.1;
+    for (var i = 0; i < 6; i++) {
+      final a = rotation + i * (pi / 6);
       final dx = cos(a) * 4;
-      final dy = sin(a) * 16;
+      final dy = sin(a) * 17;
       canvas.drawLine(
         Offset(center.dx - dx, center.dy - dy),
         Offset(center.dx + dx, center.dy + dy),
@@ -292,8 +384,8 @@ class RickshawRenderer {
 
   static void _drawRearArt(Canvas canvas, Rect rect, RearArtStyle style) {
     canvas.drawRRect(
-      RRect.fromRectAndRadius(rect, const Radius.circular(6)),
-      Paint()..color = const Color(0xFF10281E),
+      RRect.fromRectAndRadius(rect, const Radius.circular(5)),
+      Paint()..color = const Color(0xFF0E2319),
     );
     final c = rect.center;
     switch (style) {

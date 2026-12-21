@@ -3,10 +3,29 @@ import 'package:flutter/material.dart';
 import 'package:rickshaw_game/game/painters/rickshaw_painter.dart';
 import 'package:rickshaw_game/game/painters/traffic_painter.dart';
 import 'package:rickshaw_game/game/rickshaw_engine.dart';
+import 'package:rickshaw_game/game/road/road_segment.dart';
 import 'package:rickshaw_game/models/game_mode.dart';
 import 'package:rickshaw_game/models/game_settings.dart';
 import 'package:rickshaw_game/models/passenger_mission.dart';
 import 'package:rickshaw_game/models/weather_time.dart';
+
+class _ProjectedSlice {
+  final double z;
+  final double y;
+  final double cx;
+  final double halfWidth;
+  final double scale;
+  final RoadSegment seg;
+
+  const _ProjectedSlice({
+    required this.z,
+    required this.y,
+    required this.cx,
+    required this.halfWidth,
+    required this.scale,
+    required this.seg,
+  });
+}
 
 class RoadWorldPainter extends CustomPainter {
   final RickshawEngine engine;
@@ -37,184 +56,346 @@ class RoadWorldPainter extends CustomPainter {
       return;
     }
 
-    _paint25DPerspective(canvas, size);
+    _paint25DCurvedWorld(canvas, size);
   }
 
-  void _paint25DPerspective(Canvas canvas, Size size) {
+  void _paint25DCurvedWorld(Canvas canvas, Size size) {
     final w = size.width;
     final h = size.height;
-    final horizonY = h * 0.34;
-    final vanishX = w * 0.5 + engine.roadCurve * (w * 0.14);
+    final horizonY = h * 0.33;
 
-    // 1. Sky
+    // 1. Atmospheric Sky
     final skyColors = switch (timeOfDay) {
-      TimeOfDayMode.day => const [Color(0xFF1E88E5), Color(0xFF81D4FA)],
-      TimeOfDayMode.evening => const [Color(0xFF4A148C), Color(0xFFFF7043)],
-      TimeOfDayMode.night => const [Color(0xFF050B16), Color(0xFF102038)],
+      TimeOfDayMode.day => const [Color(0xFF1976D2), Color(0xFF90CAF9), Color(0xFFE1F5FE)],
+      TimeOfDayMode.evening => const [Color(0xFF311B92), Color(0xFFD84315), Color(0xFFFFAB91)],
+      TimeOfDayMode.night => const [Color(0xFF040812), Color(0xFF0D1B2A), Color(0xFF1B263B)],
     };
     canvas.drawRect(
-      Rect.fromLTWH(0, 0, w, horizonY),
+      Rect.fromLTWH(0, 0, w, horizonY + 12),
       Paint()
         ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: skyColors,
-        ).createShader(Rect.fromLTWH(0, 0, w, horizonY)),
+        ).createShader(Rect.fromLTWH(0, 0, w, horizonY + 12)),
     );
 
     // Sun / Moon
     if (timeOfDay == TimeOfDayMode.day) {
       canvas.drawCircle(
-        Offset(w * 0.8, h * 0.12),
-        24,
-        Paint()..color = const Color(0xFFFFEB3B).withValues(alpha: 0.9),
+        Offset(w * 0.82, h * 0.11),
+        22,
+        Paint()..color = const Color(0xFFFFF59D).withValues(alpha: 0.9),
       );
     } else if (timeOfDay == TimeOfDayMode.evening) {
       canvas.drawCircle(
-        Offset(w * 0.5, horizonY - 12),
-        30,
-        Paint()..color = const Color(0xFFFF5722).withValues(alpha: 0.85),
+        Offset(w * 0.5, horizonY - 10),
+        28,
+        Paint()..color = const Color(0xFFFF7043).withValues(alpha: 0.85),
       );
     } else {
       canvas.drawCircle(
-        Offset(w * 0.82, h * 0.11),
-        18,
+        Offset(w * 0.82, h * 0.10),
+        17,
         Paint()..color = const Color(0xFFFFF9C4),
       );
     }
 
-    // Distant Dhaka Skyline / Village Trees
+    // Distant Dhaka Skyline / Village Foliage
     _drawHorizonSilhouette(canvas, w, horizonY);
 
-    // 2. Ground / Shoulder
-    final groundColor = engine.currentLocation.isVillage
-        ? (timeOfDay == TimeOfDayMode.night
-            ? const Color(0xFF102812)
-            : const Color(0xFF33691E))
-        : (timeOfDay == TimeOfDayMode.night
-            ? const Color(0xFF181A18)
-            : const Color(0xFF4E4A42));
-    canvas.drawRect(
-      Rect.fromLTWH(0, horizonY, w, h - horizonY),
-      Paint()..color = groundColor,
-    );
+    // 2. Build Curved Perspective Slices (near to far, then draw far to near)
+    const sliceCount = 26;
+    const maxDrawDist = 156.0;
+    final slices = <_ProjectedSlice>[];
 
-    // 3. Perspective Road Polygon
-    final roadTopHalf = w * 0.055;
-    final roadBotHalf = w * 0.48;
-    final roadPath = Path()
-      ..moveTo(vanishX - roadTopHalf, horizonY)
-      ..lineTo(vanishX + roadTopHalf, horizonY)
-      ..lineTo(w * 0.5 + roadBotHalf, h)
-      ..lineTo(w * 0.5 - roadBotHalf, h)
-      ..close();
+    double curveDx = 0.0;
+    double curveX = 0.0;
+    final baseCenterX = w * 0.5 - engine.playerHeadingOffset * w * 0.08;
 
-    final asphaltColor = _isRainy
-        ? const Color(0xFF1F272B)
-        : (timeOfDay == TimeOfDayMode.night
-            ? const Color(0xFF202328)
-            : const Color(0xFF34383E));
-    canvas.drawPath(roadPath, Paint()..color = asphaltColor);
+    for (var i = 0; i <= sliceCount; i++) {
+      final t = i / sliceCount; // 0 = near (bottom), 1 = far (horizon)
+      final p = pow(t, 1.85).toDouble();
+      final dz = p * maxDrawDist;
+      final z = engine.roadZ + dz;
+      final seg = engine.roadNetwork.segmentAt(z);
 
-    // Red & White Dhaka Curbs + Dashed Lane Dividers (strip projection)
-    final strips = graphicsQuality == GraphicsQuality.low ? 18 : 28;
-    for (var i = 0; i < strips; i++) {
-      final t0 = i / strips;
-      final t1 = (i + 1) / strips;
-      final p0 = t0 * t0; // perspective foreshortening
-      final p1 = t1 * t1;
+      // Accumulate road curvature into the horizon
+      curveDx += seg.curvature * 2.1;
+      curveX += curveDx * (w * 0.0026);
 
-      final y0 = horizonY + (h - horizonY) * p0;
-      final y1 = horizonY + (h - horizonY) * p1;
-      final cx0 = vanishX + (w * 0.5 - vanishX) * p0;
-      final cx1 = vanishX + (w * 0.5 - vanishX) * p1;
-      final hw0 = roadTopHalf + (roadBotHalf - roadTopHalf) * p0;
-      final hw1 = roadTopHalf + (roadBotHalf - roadTopHalf) * p1;
+      final y = h - (h - horizonY) * (1.0 - pow(1.0 - t, 1.55)) - seg.elevation * (1.0 - t) * 14;
+      final scale = (1.0 - t * 0.88).clamp(0.10, 1.0);
+      final halfWidth = (w * 0.47) * scale * seg.widthFactor;
 
-      final worldBand = ((engine.roadZ * 0.18 + i) % 2).floor() == 0;
-      final curbColor = worldBand ? const Color(0xFFD32F2F) : Colors.white70;
-
-      // Left curb
-      canvas.drawLine(
-        Offset(cx0 - hw0, y0),
-        Offset(cx1 - hw1, y1),
-        Paint()
-          ..color = curbColor
-          ..strokeWidth = 3 + p1 * 5,
+      slices.add(
+        _ProjectedSlice(
+          z: z,
+          y: y,
+          cx: baseCenterX + curveX,
+          halfWidth: halfWidth,
+          scale: scale,
+          seg: seg,
+        ),
       );
-      // Right curb
-      canvas.drawLine(
-        Offset(cx0 + hw0, y0),
-        Offset(cx1 + hw1, y1),
-        Paint()
-          ..color = curbColor
-          ..strokeWidth = 3 + p1 * 5,
-      );
-
-      // Center dashed divider
-      if (worldBand) {
-        canvas.drawLine(
-          Offset(cx0, y0),
-          Offset(cx1, y1),
-          Paint()
-            ..color = const Color(0xFFFFD54F).withValues(alpha: 0.75)
-            ..strokeWidth = 1.5 + p1 * 3.5,
-        );
-      }
-
-      // Waterlogged puddles when raining
-      if (_isRainy && i % 5 == 0 && graphicsQuality != GraphicsQuality.low) {
-        canvas.drawOval(
-          Rect.fromCenter(
-            center: Offset(cx0 + hw0 * (i.isEven ? 0.35 : -0.35), (y0 + y1) / 2),
-            width: hw0 * 0.45,
-            height: (y1 - y0) * 0.65,
-          ),
-          Paint()..color = const Color(0xFF81D4FA).withValues(alpha: 0.22),
-        );
-      }
     }
 
-    // 4. Collect & Sort Depth-Projected Entities (Props, Traffic, Traffic Light, Passenger)
-    // Helper to project roadZ & laneX -> screen (x, y, scale)
+    // Helper to project any world (z, laneX) onto the curved road spline
     ({Offset pos, double scale})? project(double targetZ, double laneX) {
       final dz = targetZ - engine.roadZ;
-      if (dz < -2.0 || dz > 160.0) return null;
-      final norm = (dz / 160.0).clamp(0.0, 1.0);
-      final p = pow(1.0 - norm, 2.2).toDouble(); // 0 at horizon, 1 at bottom
-      final y = horizonY + (h - horizonY) * (0.04 + 0.90 * p);
-      final cx = vanishX + (w * 0.5 - vanishX) * p;
-      final hw = roadTopHalf + (roadBotHalf - roadTopHalf) * p;
-      final x = cx + laneX * hw;
-      final scale = 0.14 + 0.95 * p;
-      return (pos: Offset(x, y), scale: scale);
+      if (dz < -2.0 || dz > maxDrawDist) return null;
+      // Find bracketing slices
+      for (var i = 0; i < slices.length - 1; i++) {
+        final sNear = slices[i];
+        final sFar = slices[i + 1];
+        if (targetZ >= sNear.z && targetZ <= sFar.z) {
+          final frac = ((targetZ - sNear.z) / (sFar.z - sNear.z)).clamp(0.0, 1.0);
+          final y = sNear.y + (sFar.y - sNear.y) * frac;
+          final cx = sNear.cx + (sFar.cx - sNear.cx) * frac;
+          final hw = sNear.halfWidth + (sFar.halfWidth - sNear.halfWidth) * frac;
+          final sc = sNear.scale + (sFar.scale - sNear.scale) * frac;
+          return (pos: Offset(cx + laneX * hw, y), scale: sc);
+        }
+      }
+      return null;
     }
 
-    // Draw Roadside Props (far to near)
+    // 3. Draw Ground & Curved Road Strips (far to near)
+    final groundColor = engine.currentLocation.isVillage
+        ? (timeOfDay == TimeOfDayMode.night
+            ? const Color(0xFF0E2010)
+            : const Color(0xFF3A5F24))
+        : (timeOfDay == TimeOfDayMode.night
+            ? const Color(0xFF141619)
+            : const Color(0xFF423F3B));
+
+    final asphaltBase = _isRainy
+        ? const Color(0xFF1E262B)
+        : (timeOfDay == TimeOfDayMode.night
+            ? const Color(0xFF1C1F24)
+            : const Color(0xFF32363C));
+
+    for (var i = slices.length - 2; i >= 0; i--) {
+      final near = slices[i];
+      final far = slices[i + 1];
+
+      // Shoulder / Ground strip
+      canvas.drawRect(
+        Rect.fromLTRB(0, far.y - 1, w, near.y + 1),
+        Paint()..color = groundColor,
+      );
+
+      // Concrete Footpath & Roadside Drain
+      final footExtra = near.halfWidth * 0.24;
+      final farFootExtra = far.halfWidth * 0.24;
+      final footpathPath = Path()
+        ..moveTo(far.cx - far.halfWidth - farFootExtra, far.y)
+        ..lineTo(far.cx + far.halfWidth + farFootExtra, far.y)
+        ..lineTo(near.cx + near.halfWidth + footExtra, near.y)
+        ..lineTo(near.cx - near.halfWidth - footExtra, near.y)
+        ..close();
+      canvas.drawPath(
+        footpathPath,
+        Paint()
+          ..color = timeOfDay == TimeOfDayMode.night
+              ? const Color(0xFF26292E)
+              : const Color(0xFF6D6A64),
+      );
+
+      // Branching Side Roads at Intersections
+      if (near.seg.intersection != IntersectionType.none) {
+        final branchColor = asphaltBase;
+        if (near.seg.intersection == IntersectionType.leftBranch ||
+            near.seg.intersection == IntersectionType.fourWay ||
+            near.seg.intersection == IntersectionType.roundabout) {
+          canvas.drawRect(
+            Rect.fromLTRB(0, far.y, near.cx, near.y),
+            Paint()..color = branchColor,
+          );
+        }
+        if (near.seg.intersection == IntersectionType.rightBranch ||
+            near.seg.intersection == IntersectionType.fourWay ||
+            near.seg.intersection == IntersectionType.roundabout) {
+          canvas.drawRect(
+            Rect.fromLTRB(near.cx, far.y, w, near.y),
+            Paint()..color = branchColor,
+          );
+        }
+      }
+
+      // Main Curved Asphalt Road
+      final roadPoly = Path()
+        ..moveTo(far.cx - far.halfWidth, far.y)
+        ..lineTo(far.cx + far.halfWidth, far.y)
+        ..lineTo(near.cx + near.halfWidth, near.y)
+        ..lineTo(near.cx - near.halfWidth, near.y)
+        ..close();
+      final bandEven = (near.seg.index % 2) == 0;
+      canvas.drawPath(
+        roadPoly,
+        Paint()
+          ..color = bandEven
+              ? asphaltBase
+              : Color.lerp(asphaltBase, Colors.black, 0.08)!,
+      );
+
+      // Roundabout Island
+      if (near.seg.intersection == IntersectionType.roundabout) {
+        canvas.drawOval(
+          Rect.fromCenter(
+            center: Offset((near.cx + far.cx) / 2, (near.y + far.y) / 2),
+            width: near.halfWidth * 0.55,
+            height: (near.y - far.y) * 0.75,
+          ),
+          Paint()..color = const Color(0xFF2E7D32),
+        );
+      }
+
+      // Red & White Dhaka Curbs
+      final curbColor = bandEven ? const Color(0xFFC62828) : const Color(0xFFE0E0E0);
+      final curbW = (2.5 + near.scale * 4.5);
+      canvas.drawLine(
+        Offset(far.cx - far.halfWidth, far.y),
+        Offset(near.cx - near.halfWidth, near.y),
+        Paint()
+          ..color = curbColor
+          ..strokeWidth = curbW,
+      );
+      canvas.drawLine(
+        Offset(far.cx + far.halfWidth, far.y),
+        Offset(near.cx + near.halfWidth, near.y),
+        Paint()
+          ..color = curbColor
+          ..strokeWidth = curbW,
+      );
+
+      // Center Dashed Divider
+      if (bandEven) {
+        canvas.drawLine(
+          Offset(far.cx, far.y),
+          Offset(near.cx, near.y),
+          Paint()
+            ..color = const Color(0xFFFFD54F).withValues(alpha: 0.78)
+            ..strokeWidth = 1.4 + near.scale * 3.0,
+        );
+      }
+
+      // Zebra Crosswalk
+      if (near.seg.hasCrosswalk) {
+        for (var s = -3; s <= 3; s++) {
+          final sx = near.cx + s * (near.halfWidth * 0.24);
+          canvas.drawLine(
+            Offset(sx, near.y),
+            Offset(far.cx + s * (far.halfWidth * 0.24), far.y),
+            Paint()
+              ..color = Colors.white.withValues(alpha: 0.65)
+              ..strokeWidth = 2.0 + near.scale * 4.5,
+          );
+        }
+      }
+
+      // Realistic Dhaka Pothole / Asphalt Patch
+      if (near.seg.potholeLaneX != null &&
+          graphicsQuality != GraphicsQuality.low) {
+        final px = near.cx + near.seg.potholeLaneX! * near.halfWidth * 0.7;
+        final py = (near.y + far.y) * 0.5;
+        canvas.drawOval(
+          Rect.fromCenter(
+            center: Offset(px, py),
+            width: 18 * near.scale,
+            height: 7 * near.scale,
+          ),
+          Paint()..color = const Color(0xFF1A1C1E),
+        );
+      }
+
+      // Waterlogged puddles in Rain
+      if (_isRainy &&
+          near.seg.index % 4 == 0 &&
+          graphicsQuality != GraphicsQuality.low) {
+        canvas.drawOval(
+          Rect.fromCenter(
+            center: Offset(
+              near.cx + near.halfWidth * (near.seg.index.isEven ? 0.35 : -0.35),
+              (near.y + far.y) * 0.5,
+            ),
+            width: near.halfWidth * 0.42,
+            height: (near.y - far.y) * 0.6,
+          ),
+          Paint()..color = const Color(0xFF81D4FA).withValues(alpha: 0.20),
+        );
+      }
+
+      // Overhead Electric Poles & Tangled Dhaka Wires every 5 segments
+      if (near.seg.index % 5 == 0 && graphicsQuality != GraphicsQuality.low) {
+        final poleX = near.cx - near.halfWidth * 1.12;
+        final poleTopY = near.y - 95 * near.scale;
+        canvas.drawLine(
+          Offset(poleX, near.y),
+          Offset(poleX, poleTopY),
+          Paint()
+            ..color = const Color(0xFF263238)
+            ..strokeWidth = 2.0 + near.scale * 3.0,
+        );
+        // Sagging overhead wires across the street
+        final rightPoleX = near.cx + near.halfWidth * 1.12;
+        final wirePaint = Paint()
+          ..color = Colors.black.withValues(alpha: 0.55)
+          ..strokeWidth = 1.0
+          ..style = PaintingStyle.stroke;
+        for (var wIdx = 0; wIdx < 2; wIdx++) {
+          final wy = poleTopY + wIdx * 7 * near.scale;
+          final wirePath = Path()
+            ..moveTo(poleX, wy)
+            ..quadraticBezierTo(
+              near.cx,
+              wy + 16 * near.scale,
+              rightPoleX,
+              wy,
+            );
+          canvas.drawPath(wirePath, wirePaint);
+        }
+        // Streetlamp glow at night
+        if (_isNightOrEvening) {
+          canvas.drawCircle(
+            Offset(poleX + 8 * near.scale, poleTopY + 4 * near.scale),
+            5 * near.scale,
+            Paint()..color = const Color(0xFFFFD54F),
+          );
+        }
+      }
+    }
+
+    // 4. Roadside Buildings, Tea Stalls, Trees (far to near)
     final visibleProps = engine.props
-        .where((pr) => pr.roadZ > engine.roadZ && pr.roadZ < engine.roadZ + 155)
+        .where((pr) => pr.roadZ > engine.roadZ && pr.roadZ < engine.roadZ + 152)
         .toList()
       ..sort((a, b) => b.roadZ.compareTo(a.roadZ));
 
     for (final pr in visibleProps) {
-      final proj = project(pr.roadZ, pr.isLeft ? -1.28 : 1.28);
+      final proj = project(pr.roadZ, pr.isLeft ? -1.36 : 1.36);
       if (proj == null) continue;
-      _drawRoadsideProp(canvas, proj.pos, proj.scale, pr);
+      _drawRealisticRoadsideProp(canvas, proj.pos, proj.scale, pr);
     }
 
-    // Draw Traffic Light if ahead
-    final lightProj = project(engine.nextLightZ, 1.05);
+    // Traffic Light
+    final lightProj = project(engine.nextLightZ, 1.08);
     if (lightProj != null) {
-      _drawTrafficLight(canvas, lightProj.pos, lightProj.scale, engine.lightState);
+      _drawTrafficLight(
+        canvas,
+        lightProj.pos,
+        lightProj.scale,
+        engine.lightState,
+      );
     }
 
-    // Draw Roadside Passenger Pickup Indicator or Destination Marker
+    // Passenger Pickup / Destination Marker
     final mission = engine.activeMission;
     if (mission != null) {
       if (mission.status == MissionStatus.waitingAtRoadside) {
         final pProj = project(mission.spawnRoadZ, mission.spawnLaneX);
         if (pProj != null) {
-          _drawPickupBeacon(canvas, pProj.pos, pProj.scale, mission.passengerName);
+          _drawPickupBeacon(canvas, pProj.pos, pProj.scale);
         }
       } else if (mission.status == MissionStatus.ridingToDestination ||
           mission.status == MissionStatus.arrivedAtDestination) {
@@ -230,9 +411,9 @@ class RoadWorldPainter extends CustomPainter {
       }
     }
 
-    // Draw Traffic Vehicles (far to near)
+    // 5. Traffic Vehicles (far to near)
     final visibleTraffic = engine.traffic
-        .where((v) => v.roadZ > engine.roadZ - 1 && v.roadZ < engine.roadZ + 155)
+        .where((v) => v.roadZ > engine.roadZ - 1 && v.roadZ < engine.roadZ + 152)
         .toList()
       ..sort((a, b) => b.roadZ.compareTo(a.roadZ));
 
@@ -248,8 +429,10 @@ class RoadWorldPainter extends CustomPainter {
       );
     }
 
-    // 5. Player Rickshaw (Behind-the-rickshaw 2.5D camera!)
-    final playerX = w * 0.5 + engine.playerLaneX * (roadBotHalf * 0.85);
+    // 6. Player Rickshaw (anchored on near slice)
+    final nearSlice = slices.first;
+    final playerX =
+        nearSlice.cx + engine.playerLaneX * (nearSlice.halfWidth * 0.85);
     final playerY = h * 0.82;
     final hasPassenger = mission != null &&
         (mission.status == MissionStatus.ridingToDestination ||
@@ -262,15 +445,16 @@ class RoadWorldPainter extends CustomPainter {
       engine.rickshawConfig,
       wheelRotation: engine.wheelRotation,
       steerVisual: engine.steerVisual,
+      suspensionBounce: engine.suspensionBounce,
       hasPassenger: hasPassenger,
       isNightOrEvening: _isNightOrEvening,
     );
 
-    // 6. Rain Overlay
+    // 7. Rain Overlay
     if (_isRainy) {
       final rainPaint = Paint()
-        ..color = Colors.white.withValues(alpha: 0.38)
-        ..strokeWidth = 1.4;
+        ..color = Colors.white.withValues(alpha: 0.36)
+        ..strokeWidth = 1.3;
       final count = graphicsQuality == GraphicsQuality.low
           ? 25
           : engine.rainDrops.length;
@@ -295,7 +479,6 @@ class RoadWorldPainter extends CustomPainter {
       Rect.fromLTWH(0, 0, w, h),
       Paint()..color = const Color(0xFF263829),
     );
-    // Road
     final roadLeft = w * 0.14;
     final roadWidth = w * 0.72;
     canvas.drawRect(
@@ -303,7 +486,6 @@ class RoadWorldPainter extends CustomPainter {
       Paint()..color = const Color(0xFF34383E),
     );
 
-    // Moving lane dashes
     final offset = (engine.roadZ * 14) % 60;
     for (var y = -60.0 + offset; y < h; y += 60) {
       canvas.drawRect(
@@ -312,7 +494,6 @@ class RoadWorldPainter extends CustomPainter {
       );
     }
 
-    // Traffic
     for (final v in engine.traffic) {
       final dz = v.roadZ - engine.roadZ;
       if (dz < -10 || dz > 45) continue;
@@ -327,7 +508,6 @@ class RoadWorldPainter extends CustomPainter {
       );
     }
 
-    // Player Rickshaw
     final px = w * 0.5 + engine.playerLaneX * (roadWidth * 0.44);
     final py = h * 0.76;
     final hasPassenger = engine.activeMission?.status ==
@@ -346,61 +526,100 @@ class RoadWorldPainter extends CustomPainter {
   void _drawHorizonSilhouette(Canvas canvas, double w, double horizonY) {
     final color = timeOfDay == TimeOfDayMode.night
         ? const Color(0xFF0A141E)
-        : const Color(0xFF1F3B2E);
+        : const Color(0xFF28353B);
     final paint = Paint()..color = color;
-    for (var i = 0; i < 12; i++) {
-      final bx = i * (w / 11);
+    for (var i = 0; i < 14; i++) {
+      final bx = i * (w / 13);
       final bh = engine.currentLocation.isVillage
-          ? 16.0 + (i % 3) * 8.0
-          : 22.0 + (i % 4) * 14.0;
+          ? 14.0 + (i % 3) * 8.0
+          : 26.0 + (i % 4) * 16.0;
       canvas.drawRect(
-        Rect.fromLTWH(bx, horizonY - bh, w / 11 + 2, bh),
+        Rect.fromLTWH(bx, horizonY - bh, w / 13 + 2, bh),
         paint,
       );
     }
   }
 
-  void _drawRoadsideProp(
+  void _drawRealisticRoadsideProp(
     Canvas canvas,
     Offset pos,
     double scale,
     RoadsideProp prop,
   ) {
-    if (scale < 0.16) return;
+    if (scale < 0.14) return;
     canvas.save();
     canvas.translate(pos.dx, pos.dy);
     canvas.scale(scale);
 
     if (prop.kind == 4) {
-      // Tree
+      // Natural shaded banyan/rain tree
+      canvas.drawOval(
+        Rect.fromCenter(center: const Offset(0, 4), width: 48, height: 12),
+        Paint()..color = Colors.black.withValues(alpha: 0.35),
+      );
       canvas.drawRect(
-        const Rect.fromLTWH(-5, -36, 10, 36),
-        Paint()..color = const Color(0xFF5D4037),
+        const Rect.fromLTWH(-6, -42, 12, 42),
+        Paint()..color = const Color(0xFF4E342E),
       );
       canvas.drawCircle(
-        const Offset(0, -48),
-        24,
+        const Offset(-10, -50),
+        20,
+        Paint()..color = const Color(0xFF1B5E20),
+      );
+      canvas.drawCircle(
+        const Offset(10, -52),
+        19,
         Paint()..color = const Color(0xFF2E7D32),
       );
+      canvas.drawCircle(
+        const Offset(0, -64),
+        21,
+        Paint()..color = const Color(0xFF388E3C),
+      );
     } else {
-      // Shop / Tea Stall / Bangla Signboard
+      // Multi-story Dhaka concrete/brick building + ground-floor shop
+      final buildingH = 58.0 + prop.stories * 22.0;
       canvas.drawRRect(
         RRect.fromRectAndRadius(
-          const Rect.fromLTWH(-34, -56, 68, 56),
-          const Radius.circular(6),
+          Rect.fromLTWH(-40, -buildingH, 80, buildingH),
+          const Radius.circular(3),
         ),
-        Paint()..color = prop.color,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              prop.color,
+              Color.lerp(prop.color, Colors.black, 0.35)!,
+            ],
+          ).createShader(Rect.fromLTWH(-40, -buildingH, 80, buildingH)),
       );
-      // Tin roof
+
+      // Upper floor grilled windows / balconies
+      for (var floor = 1; floor <= prop.stories; floor++) {
+        final wy = -52.0 - floor * 20.0;
+        if (wy < -buildingH + 6) continue;
+        final winColor = _isNightOrEvening
+            ? const Color(0xFFFFE082).withValues(alpha: 0.75)
+            : const Color(0xFF263238);
+        canvas.drawRect(Rect.fromLTWH(-28, wy, 18, 12), Paint()..color = winColor);
+        canvas.drawRect(Rect.fromLTWH(10, wy, 18, 12), Paint()..color = winColor);
+      }
+
+      // Ground-floor corrugated tin awning
       canvas.drawRect(
-        const Rect.fromLTWH(-38, -62, 76, 10),
+        const Rect.fromLTWH(-44, -44, 88, 7),
         Paint()..color = const Color(0xFF37474F),
       );
-      // Bangla Signboard
+
+      // Bangla Shop Signboard
       if (graphicsQuality != GraphicsQuality.low) {
         canvas.drawRect(
-          const Rect.fromLTWH(-30, -50, 60, 18),
-          Paint()..color = _isNightOrEvening ? const Color(0xFFFFF59D) : Colors.white,
+          const Rect.fromLTWH(-36, -36, 72, 17),
+          Paint()
+            ..color = _isNightOrEvening
+                ? const Color(0xFFFFF59D)
+                : const Color(0xFFFAFAFA),
         );
         final tp = TextPainter(
           text: TextSpan(
@@ -414,8 +633,8 @@ class RoadWorldPainter extends CustomPainter {
           maxLines: 1,
           ellipsis: '...',
           textDirection: TextDirection.ltr,
-        )..layout(maxWidth: 56);
-        tp.paint(canvas, Offset(-tp.width / 2, -46));
+        )..layout(maxWidth: 66);
+        tp.paint(canvas, Offset(-tp.width / 2, -33));
       }
     }
     canvas.restore();
@@ -431,18 +650,18 @@ class RoadWorldPainter extends CustomPainter {
     canvas.translate(pos.dx, pos.dy);
     canvas.scale(scale);
     canvas.drawRect(
-      const Rect.fromLTWH(-3, -76, 6, 76),
+      const Rect.fromLTWH(-3, -78, 6, 78),
       Paint()..color = Colors.grey.shade700,
     );
     canvas.drawRRect(
       RRect.fromRectAndRadius(
-        const Rect.fromLTWH(-12, -88, 24, 44),
+        const Rect.fromLTWH(-12, -90, 24, 44),
         const Radius.circular(5),
       ),
       Paint()..color = Colors.black,
     );
     canvas.drawCircle(
-      const Offset(0, -78),
+      const Offset(0, -80),
       5,
       Paint()
         ..color = state == TrafficLightState.red
@@ -450,7 +669,7 @@ class RoadWorldPainter extends CustomPainter {
             : Colors.red.withValues(alpha: 0.25),
     );
     canvas.drawCircle(
-      const Offset(0, -66),
+      const Offset(0, -68),
       5,
       Paint()
         ..color = state == TrafficLightState.yellow
@@ -458,7 +677,7 @@ class RoadWorldPainter extends CustomPainter {
             : Colors.amber.withValues(alpha: 0.25),
     );
     canvas.drawCircle(
-      const Offset(0, -54),
+      const Offset(0, -56),
       5,
       Paint()
         ..color = state == TrafficLightState.green
@@ -468,24 +687,17 @@ class RoadWorldPainter extends CustomPainter {
     canvas.restore();
   }
 
-  void _drawPickupBeacon(
-    Canvas canvas,
-    Offset pos,
-    double scale,
-    String name,
-  ) {
+  void _drawPickupBeacon(Canvas canvas, Offset pos, double scale) {
     canvas.save();
     canvas.translate(pos.dx, pos.dy);
     canvas.scale(scale);
-    // Glowing green pickup ring
     canvas.drawOval(
-      Rect.fromCenter(center: Offset.zero, width: 52, height: 18),
+      Rect.fromCenter(center: Offset.zero, width: 54, height: 18),
       Paint()
-        ..color = const Color(0xFF00E676).withValues(alpha: 0.6)
+        ..color = const Color(0xFF00E676).withValues(alpha: 0.65)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 4,
     );
-    // Waiting passenger
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         const Rect.fromLTWH(-9, -34, 18, 28),
@@ -513,7 +725,7 @@ class RoadWorldPainter extends CustomPainter {
     canvas.drawOval(
       Rect.fromCenter(center: Offset.zero, width: 64, height: 22),
       Paint()
-        ..color = const Color(0xFFF42A41).withValues(alpha: 0.75)
+        ..color = const Color(0xFFF42A41).withValues(alpha: 0.78)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 5,
     );

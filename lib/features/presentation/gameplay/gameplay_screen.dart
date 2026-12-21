@@ -9,12 +9,14 @@ import 'package:rickshaw_game/features/presentation/gameplay/widgets/navigation_
 import 'package:rickshaw_game/features/presentation/gameplay/widgets/passenger_request_dialog.dart';
 import 'package:rickshaw_game/features/presentation/gameplay/widgets/ride_complete_dialog.dart';
 import 'package:rickshaw_game/features/presentation/music/music_player_screen.dart';
+import 'package:rickshaw_game/game/conversation/conversation_controller.dart';
 import 'package:rickshaw_game/game/painters/minimap_painter.dart';
 import 'package:rickshaw_game/game/painters/road_world_painter.dart';
 import 'package:rickshaw_game/game/rickshaw_engine.dart';
 import 'package:rickshaw_game/models/game_mode.dart';
 import 'package:rickshaw_game/models/passenger_mission.dart';
 import 'package:rickshaw_game/models/weather_time.dart';
+import 'package:rickshaw_game/services/voice_nav_service.dart';
 import 'package:rickshaw_game/state/game_providers.dart';
 
 class GameplayScreen extends ConsumerStatefulWidget {
@@ -27,11 +29,11 @@ class GameplayScreen extends ConsumerStatefulWidget {
 class _GameplayScreenState extends ConsumerState<GameplayScreen>
     with SingleTickerProviderStateMixin {
   late final RickshawEngine _engine;
+  late final ConversationController _conversation;
   late final Ticker _ticker;
   Duration _lastTick = Duration.zero;
   final FocusNode _focusNode = FocusNode();
 
-  String? _voiceBannerText;
   bool _pausedForDialog = false;
   PassengerMission? _completedRideSummary;
   int _completedBonus = 0;
@@ -46,6 +48,11 @@ class _GameplayScreenState extends ConsumerState<GameplayScreen>
     final config = ref.read(rickshawConfigProvider);
     final settings = ref.read(settingsProvider);
 
+    _conversation = ConversationController(
+      voiceService: ref.read(voiceNavServiceProvider),
+      ttsEnabled: settings.voiceNavigationEnabled,
+    );
+
     _engine.initSession(
       gameMode: mode,
       location: DhakaLocations.byId(locId),
@@ -53,16 +60,20 @@ class _GameplayScreenState extends ConsumerState<GameplayScreen>
       sensitivity: settings.steeringSensitivity,
     );
 
-    _engine.onVoiceMessage = (msg) {
-      if (!mounted) return;
-      setState(() => _voiceBannerText = msg);
-      final ttsEnabled = ref.read(settingsProvider).voiceNavigationEnabled;
-      ref.read(voiceNavServiceProvider).speakBangla(msg, enabled: ttsEnabled);
-      Future.delayed(const Duration(seconds: 4), () {
-        if (mounted && _voiceBannerText == msg) {
-          setState(() => _voiceBannerText = null);
-        }
-      });
+    _engine.onTwoWayExchange = (pLine, dLine, pName) {
+      _conversation.playInRideExchange(
+        passengerLine: pLine,
+        driverLine: dLine,
+        passengerName: pName,
+      );
+    };
+
+    _engine.onDriverSpeak = (dLine) {
+      _conversation.speakTurn(
+        speaker: VoiceSpeaker.driver,
+        speakerNameBn: 'রিকশা চালক (আপনি)',
+        textBn: dLine,
+      );
     };
 
     _engine.onCollision = () {
@@ -70,7 +81,8 @@ class _GameplayScreenState extends ConsumerState<GameplayScreen>
     };
 
     _engine.onPassengerRequest = () {
-      if (!mounted) return;
+      if (!mounted || _engine.activeMission == null) return;
+      _conversation.startNegotiation(_engine.activeMission!);
       setState(() => _pausedForDialog = true);
     };
 
@@ -79,8 +91,10 @@ class _GameplayScreenState extends ConsumerState<GameplayScreen>
       ref.read(audioServiceProvider).playBell();
     };
 
+    final audio = ref.read(audioServiceProvider);
+    audio.setCityAmbience(true);
     if (settings.weather == WeatherMode.rainy) {
-      ref.read(audioServiceProvider).setRainAmbience(true);
+      audio.setRainAmbience(true);
     }
 
     _ticker = createTicker(_onTick)..start();
@@ -102,12 +116,16 @@ class _GameplayScreenState extends ConsumerState<GameplayScreen>
   void dispose() {
     _ticker.dispose();
     _focusNode.dispose();
-    ref.read(audioServiceProvider).setRainAmbience(false);
+    final audio = ref.read(audioServiceProvider);
+    audio.setRainAmbience(false);
+    audio.setCityAmbience(false);
+    ref.read(voiceNavServiceProvider).stop();
     if (_engine.sessionDistanceKm > 0.05) {
       ref
           .read(profileProvider.notifier)
           .addDistanceOnly(_engine.sessionDistanceKm);
     }
+    _conversation.dispose();
     _engine.dispose();
     super.dispose();
   }
@@ -153,12 +171,13 @@ class _GameplayScreenState extends ConsumerState<GameplayScreen>
       onKeyEvent: _handleKey,
       child: Scaffold(
         body: AnimatedBuilder(
-          animation: _engine,
+          animation: Listenable.merge([_engine, _conversation]),
           builder: (context, _) {
             final mission = _engine.activeMission;
+            final subtitle = _conversation.activeSubtitle;
             return Stack(
               children: [
-                // 2.5D / Top-Down Road World Canvas
+                // 2.5D Curved Dhaka World Canvas
                 Positioned.fill(
                   child: CustomPaint(
                     painter: RoadWorldPainter(
@@ -170,7 +189,7 @@ class _GameplayScreenState extends ConsumerState<GameplayScreen>
                   ),
                 ),
 
-                // Top HUD Row
+                // Top HUD
                 SafeArea(
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
@@ -183,7 +202,6 @@ class _GameplayScreenState extends ConsumerState<GameplayScreen>
                         Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            // Back + Area badge
                             IconButton.filled(
                               style: IconButton.styleFrom(
                                 backgroundColor: Colors.black54,
@@ -192,8 +210,6 @@ class _GameplayScreenState extends ConsumerState<GameplayScreen>
                               icon: const Icon(Icons.arrow_back_rounded),
                             ),
                             const SizedBox(width: 8),
-
-                            // Navigation Card or Free Ride Area badge
                             if (mission != null &&
                                 (mission.status ==
                                         MissionStatus.ridingToDestination ||
@@ -217,7 +233,7 @@ class _GameplayScreenState extends ConsumerState<GameplayScreen>
                                     borderRadius: BorderRadius.circular(12),
                                   ),
                                   child: Text(
-                                    '📍 ${_engine.currentLocation.name(isBn)} • ${_engine.mode == GameMode.freeRide ? s.freeRide : (isBn ? "যাত্রী খুঁজুন..." : "Look for Passengers")}',
+                                    '📍 ${_engine.currentSubAreaBn} • ${_engine.mode == GameMode.freeRide ? s.freeRide : (isBn ? "যাত্রী খুঁজুন..." : "Look for Passengers")}',
                                     style: const TextStyle(
                                       fontSize: 12,
                                       fontWeight: FontWeight.bold,
@@ -225,10 +241,7 @@ class _GameplayScreenState extends ConsumerState<GameplayScreen>
                                   ),
                                 ),
                               ),
-
                             const SizedBox(width: 8),
-
-                            // Wallet Balance
                             Container(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 10,
@@ -253,12 +266,10 @@ class _GameplayScreenState extends ConsumerState<GameplayScreen>
 
                         const SizedBox(height: 8),
 
-                        // Second HUD row: Mini-map + Camera + Music + Speedometer
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            // Mini-map
                             SizedBox(
                               width: 86,
                               height: 76,
@@ -270,7 +281,6 @@ class _GameplayScreenState extends ConsumerState<GameplayScreen>
                               ),
                             ),
 
-                            // Challenge timer if active
                             if (_engine.challengeTimeRemaining != null)
                               Container(
                                 padding: const EdgeInsets.symmetric(
@@ -290,13 +300,28 @@ class _GameplayScreenState extends ConsumerState<GameplayScreen>
                                 ),
                               ),
 
-                            // Right side: Camera & Music & Speedometer
                             Column(
                               crossAxisAlignment: CrossAxisAlignment.end,
                               children: [
                                 Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
+                                    IconButton.filled(
+                                      style: IconButton.styleFrom(
+                                        backgroundColor: Colors.black54,
+                                      ),
+                                      tooltip: 'Mute/Unmute Voice',
+                                      onPressed: _conversation.toggleMute,
+                                      icon: Icon(
+                                        _conversation.isMuted
+                                            ? Icons.voice_over_off_rounded
+                                            : Icons.record_voice_over_rounded,
+                                        color: _conversation.isMuted
+                                            ? Colors.white54
+                                            : AppTheme.rickshawGold,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 4),
                                     IconButton.filled(
                                       style: IconButton.styleFrom(
                                         backgroundColor: Colors.black54,
@@ -311,7 +336,7 @@ class _GameplayScreenState extends ConsumerState<GameplayScreen>
                                         color: AppTheme.rickshawGold,
                                       ),
                                     ),
-                                    const SizedBox(width: 6),
+                                    const SizedBox(width: 4),
                                     GestureDetector(
                                       onLongPress: () => Navigator.push(
                                         context,
@@ -339,7 +364,6 @@ class _GameplayScreenState extends ConsumerState<GameplayScreen>
                                   ],
                                 ),
                                 const SizedBox(height: 6),
-                                // Speedometer
                                 Container(
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 12,
@@ -379,36 +403,50 @@ class _GameplayScreenState extends ConsumerState<GameplayScreen>
                           ],
                         ),
 
-                        // Bangla Voice Navigation Text Banner
-                        if (_voiceBannerText != null)
+                        // Two-Way Bangla Conversation Subtitle Banner
+                        if (subtitle != null && !_pausedForDialog)
                           Center(
                             child: Container(
                               margin: const EdgeInsets.only(top: 8),
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
+                                horizontal: 12,
                                 vertical: 8,
                               ),
                               decoration: BoxDecoration(
-                                color: AppTheme.bdGreen.withValues(alpha: 0.92),
+                                color: subtitle.speaker == VoiceSpeaker.driver
+                                    ? AppTheme.bdGreenDark.withValues(alpha: 0.94)
+                                    : const Color(0xFF1F2937)
+                                        .withValues(alpha: 0.94),
                                 borderRadius: BorderRadius.circular(14),
                                 border: Border.all(color: AppTheme.rickshawGold),
                               ),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  const Icon(
-                                    Icons.record_voice_over_rounded,
+                                  Icon(
+                                    subtitle.speaker == VoiceSpeaker.driver
+                                        ? Icons.pedal_bike_rounded
+                                        : Icons.person_rounded,
                                     size: 16,
                                     color: AppTheme.rickshawGold,
                                   ),
                                   const SizedBox(width: 8),
                                   Flexible(
                                     child: Text(
-                                      _voiceBannerText!,
+                                      '${subtitle.speakerNameBn}: "${subtitle.textBn}"',
                                       style: const TextStyle(
                                         fontWeight: FontWeight.bold,
-                                        fontSize: 13,
+                                        fontSize: 12,
                                       ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  GestureDetector(
+                                    onTap: _conversation.skipSubtitle,
+                                    child: const Icon(
+                                      Icons.skip_next_rounded,
+                                      size: 18,
+                                      color: Colors.white70,
                                     ),
                                   ),
                                 ],
@@ -420,7 +458,7 @@ class _GameplayScreenState extends ConsumerState<GameplayScreen>
                   ),
                 ),
 
-                // DROP PASSENGER Button when arrived
+                // DROP PASSENGER Button
                 if (mission != null &&
                     mission.status == MissionStatus.arrivedAtDestination)
                   Positioned(
@@ -487,7 +525,6 @@ class _GameplayScreenState extends ConsumerState<GameplayScreen>
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        // Left & Right Steering
                         Row(
                           children: [
                             _ControlButton(
@@ -507,8 +544,6 @@ class _GameplayScreenState extends ConsumerState<GameplayScreen>
                             ),
                           ],
                         ),
-
-                        // Horn (Bell)
                         _ControlButton(
                           icon: Icons.notifications_active_rounded,
                           size: 54,
@@ -520,8 +555,6 @@ class _GameplayScreenState extends ConsumerState<GameplayScreen>
                           },
                           onUp: () {},
                         ),
-
-                        // Brake & Accelerator
                         Row(
                           children: [
                             _ControlButton(
@@ -548,7 +581,7 @@ class _GameplayScreenState extends ConsumerState<GameplayScreen>
                   ),
                 ),
 
-                // Passenger Request Overlay
+                // Interactive Passenger + Driver Conversation Overlay
                 if (_pausedForDialog &&
                     mission != null &&
                     mission.status == MissionStatus.requestingPickup)
@@ -557,13 +590,30 @@ class _GameplayScreenState extends ConsumerState<GameplayScreen>
                     child: Center(
                       child: PassengerRequestDialog(
                         mission: mission,
+                        conversation: _conversation,
                         s: s,
                         isBn: isBn,
-                        onAccept: () {
+                        onSelectOption: (opt) {
+                          _conversation.handleDriverOption(
+                            opt,
+                            mission,
+                            onAgreed: (agreedFare) {
+                              if (!mounted) return;
+                              setState(() => _pausedForDialog = false);
+                              _engine.acceptMission(agreedFare: agreedFare);
+                            },
+                            onRejected: () {
+                              if (!mounted) return;
+                              setState(() => _pausedForDialog = false);
+                              _engine.rejectMission();
+                            },
+                          );
+                        },
+                        onQuickAccept: () {
                           setState(() => _pausedForDialog = false);
                           _engine.acceptMission();
                         },
-                        onReject: () {
+                        onQuickReject: () {
                           setState(() => _pausedForDialog = false);
                           _engine.rejectMission();
                         },
@@ -654,13 +704,21 @@ class _ControlButtonState extends State<_ControlButton> {
               width: 2,
             ),
             boxShadow: const [
-              BoxShadow(color: Colors.black45, blurRadius: 8, offset: Offset(0, 3)),
+              BoxShadow(
+                color: Colors.black45,
+                blurRadius: 8,
+                offset: Offset(0, 3),
+              ),
             ],
           ),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(widget.icon, color: widget.iconColor, size: widget.size * 0.48),
+              Icon(
+                widget.icon,
+                color: widget.iconColor,
+                size: widget.size * 0.48,
+              ),
               if (widget.label != null)
                 Text(
                   widget.label!,

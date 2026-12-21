@@ -6,6 +6,7 @@ class AudioService {
   final AudioPlayer _musicPlayer = AudioPlayer();
   final AudioPlayer _sfxPlayer = AudioPlayer();
   final AudioPlayer _rainPlayer = AudioPlayer();
+  final AudioPlayer _ambiencePlayer = AudioPlayer();
 
   double _musicVolume = 0.7;
   double _sfxVolume = 0.85;
@@ -108,9 +109,22 @@ class AudioService {
     } catch (_) {}
   }
 
+  Future<void> setCityAmbience(bool active) async {
+    try {
+      if (active) {
+        await _ambiencePlayer.setReleaseMode(ReleaseMode.loop);
+        await _ambiencePlayer.play(AssetSource('audio/sfx_city_ambience.wav'));
+        await _ambiencePlayer.setVolume(_sfxVolume * 0.25);
+      } else {
+        await _ambiencePlayer.stop();
+      }
+    } catch (_) {}
+  }
+
   void dispose() {
     _musicPlayer.dispose();
     _sfxPlayer.dispose();
     _rainPlayer.dispose();
+    _ambiencePlayer.dispose();
   }
 }

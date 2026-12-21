@@ -14,10 +14,12 @@ class TrafficRenderer {
     canvas.translate(pos.dx, pos.dy);
     canvas.scale(scale);
 
-    // Ground shadow
+    // Soft ground shadow
     canvas.drawOval(
-      Rect.fromCenter(center: const Offset(0, 12), width: 70, height: 14),
-      Paint()..color = Colors.black.withValues(alpha: 0.35),
+      Rect.fromCenter(center: const Offset(0, 10), width: 76, height: 16),
+      Paint()
+        ..color = Colors.black.withValues(alpha: 0.42)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
     );
 
     switch (v.type) {
@@ -31,7 +33,7 @@ class TrafficRenderer {
         _drawCar(canvas, v, isNightOrEvening);
         break;
       case TrafficType.motorcycle:
-        _drawMotorcycle(canvas, v);
+        _drawMotorcycle(canvas, v, isNightOrEvening);
         break;
       case TrafficType.otherRickshaw:
         _drawRivalRickshaw(canvas, v);
@@ -45,29 +47,52 @@ class TrafficRenderer {
   }
 
   static void _drawBus(Canvas canvas, TrafficVehicle v, bool night) {
-    // Tall Dhaka city bus
     final rect = RRect.fromRectAndRadius(
-      const Rect.fromLTWH(-42, -88, 84, 96),
-      const Radius.circular(8),
+      const Rect.fromLTWH(-44, -92, 88, 98),
+      const Radius.circular(7),
     );
-    canvas.drawRRect(rect, Paint()..color = v.primaryColor);
-    // Roof stripe
+    canvas.drawRRect(
+      rect,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            v.primaryColor,
+            Color.lerp(v.primaryColor, Colors.black, 0.35)!,
+          ],
+        ).createShader(const Rect.fromLTWH(-44, -92, 88, 98)),
+    );
+    // Roof rack & accent stripe
     canvas.drawRect(
-      const Rect.fromLTWH(-42, -88, 84, 12),
+      const Rect.fromLTWH(-40, -96, 80, 5),
+      Paint()..color = const Color(0xFF455A64),
+    );
+    canvas.drawRect(
+      const Rect.fromLTWH(-44, -84, 88, 10),
       Paint()..color = v.accentColor,
     );
-    // Rear window
+    // Rear window with subtle reflection
     canvas.drawRRect(
       RRect.fromRectAndRadius(
-        const Rect.fromLTWH(-32, -68, 64, 24),
+        const Rect.fromLTWH(-33, -68, 66, 24),
         const Radius.circular(4),
       ),
-      Paint()..color = const Color(0xFF263238),
+      Paint()..color = const Color(0xFF1C262B),
+    );
+    // Bumper & tires
+    canvas.drawRect(
+      const Rect.fromLTWH(-42, 0, 14, 10),
+      Paint()..color = const Color(0xFF151515),
+    );
+    canvas.drawRect(
+      const Rect.fromLTWH(28, 0, 14, 10),
+      Paint()..color = const Color(0xFF151515),
     );
     // Taillights
     final lightColor = night ? const Color(0xFFFF1744) : const Color(0xFFD50000);
-    canvas.drawCircle(const Offset(-30, -8), 5, Paint()..color = lightColor);
-    canvas.drawCircle(const Offset(30, -8), 5, Paint()..color = lightColor);
+    canvas.drawCircle(const Offset(-32, -8), 5, Paint()..color = lightColor);
+    canvas.drawCircle(const Offset(32, -8), 5, Paint()..color = lightColor);
 
     if (v.labelBn != null) {
       final tp = TextPainter(
@@ -82,39 +107,55 @@ class TrafficRenderer {
         textDirection: TextDirection.ltr,
       )..layout();
       canvas.drawRect(
-        const Rect.fromLTWH(-26, -38, 52, 14),
+        const Rect.fromLTWH(-28, -38, 56, 15),
         Paint()..color = Colors.white,
       );
-      tp.paint(canvas, Offset(-tp.width / 2, -36));
+      tp.paint(canvas, Offset(-tp.width / 2, -35));
     }
   }
 
   static void _drawCng(Canvas canvas, TrafficVehicle v, bool night) {
-    // Iconic Green Dhaka CNG Auto-rickshaw
     final body = RRect.fromRectAndRadius(
-      const Rect.fromLTWH(-26, -46, 52, 50),
-      const Radius.circular(12),
+      const Rect.fromLTWH(-27, -46, 54, 48),
+      const Radius.circular(11),
     );
-    canvas.drawRRect(body, Paint()..color = v.primaryColor);
-    // Yellow/cream canopy top
+    canvas.drawRRect(
+      body,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            v.primaryColor,
+            Color.lerp(v.primaryColor, Colors.black, 0.35)!,
+          ],
+        ).createShader(const Rect.fromLTWH(-27, -46, 54, 48)),
+    );
     final top = RRect.fromRectAndRadius(
-      const Rect.fromLTWH(-22, -52, 44, 18),
+      const Rect.fromLTWH(-23, -53, 46, 18),
       const Radius.circular(8),
     );
     canvas.drawRRect(top, Paint()..color = v.accentColor);
-    // Rear grille + meter plate
+    // Rear engine grille & protective cage bars
     canvas.drawRect(
       const Rect.fromLTWH(-18, -24, 36, 14),
-      Paint()..color = const Color(0xFF1B1B1B),
+      Paint()..color = const Color(0xFF1A1A1A),
     );
-    // Taillights
+    canvas.drawRect(
+      const Rect.fromLTWH(-24, -4, 10, 8),
+      Paint()..color = const Color(0xFF151515),
+    );
+    canvas.drawRect(
+      const Rect.fromLTWH(14, -4, 10, 8),
+      Paint()..color = const Color(0xFF151515),
+    );
     canvas.drawCircle(
-      const Offset(-19, -4),
+      const Offset(-19, -5),
       3.5,
       Paint()..color = night ? const Color(0xFFFF1744) : Colors.red,
     );
     canvas.drawCircle(
-      const Offset(19, -4),
+      const Offset(19, -5),
       3.5,
       Paint()..color = night ? const Color(0xFFFF1744) : Colors.red,
     );
@@ -123,31 +164,39 @@ class TrafficRenderer {
   static void _drawCar(Canvas canvas, TrafficVehicle v, bool night) {
     canvas.drawRRect(
       RRect.fromRectAndRadius(
-        const Rect.fromLTWH(-32, -34, 64, 38),
-        const Radius.circular(8),
+        const Rect.fromLTWH(-33, -34, 66, 36),
+        const Radius.circular(7),
       ),
-      Paint()..color = v.primaryColor,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            v.primaryColor,
+            Color.lerp(v.primaryColor, Colors.black, 0.32)!,
+          ],
+        ).createShader(const Rect.fromLTWH(-33, -34, 66, 36)),
     );
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         const Rect.fromLTWH(-24, -48, 48, 20),
         const Radius.circular(6),
       ),
-      Paint()..color = const Color(0xFF263238),
+      Paint()..color = const Color(0xFF1F2A30),
     );
     canvas.drawCircle(
-      const Offset(-22, -8),
+      const Offset(-23, -8),
       4,
       Paint()..color = night ? const Color(0xFFFF1744) : Colors.redAccent,
     );
     canvas.drawCircle(
-      const Offset(22, -8),
+      const Offset(23, -8),
       4,
       Paint()..color = night ? const Color(0xFFFF1744) : Colors.redAccent,
     );
   }
 
-  static void _drawMotorcycle(Canvas canvas, TrafficVehicle v) {
+  static void _drawMotorcycle(Canvas canvas, TrafficVehicle v, bool night) {
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         const Rect.fromLTWH(-7, -26, 14, 30),
@@ -155,12 +204,18 @@ class TrafficRenderer {
       ),
       Paint()..color = v.primaryColor,
     );
-    // Rider helmet
     canvas.drawCircle(
       const Offset(0, -34),
       8,
       Paint()..color = v.accentColor,
     );
+    if (night) {
+      canvas.drawCircle(
+        const Offset(0, -6),
+        3,
+        Paint()..color = const Color(0xFFFF1744),
+      );
+    }
   }
 
   static void _drawRivalRickshaw(Canvas canvas, TrafficVehicle v) {
@@ -180,7 +235,6 @@ class TrafficRenderer {
   }
 
   static void _drawPedestrian(Canvas canvas, TrafficVehicle v) {
-    // Person in panjabi/kurta
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         const Rect.fromLTWH(-7, -26, 14, 24),

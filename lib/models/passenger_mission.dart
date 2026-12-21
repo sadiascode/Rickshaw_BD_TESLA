@@ -46,6 +46,7 @@ class PassengerMission {
   PassengerMission copyWith({
     double? remainingDistanceKm,
     MissionStatus? status,
+    int? estimatedFare,
   }) {
     return PassengerMission(
       id: id,
@@ -54,7 +55,7 @@ class PassengerMission {
       destination: destination,
       totalDistanceKm: totalDistanceKm,
       remainingDistanceKm: remainingDistanceKm ?? this.remainingDistanceKm,
-      estimatedFare: estimatedFare,
+      estimatedFare: estimatedFare ?? this.estimatedFare,
       bonusPotential: bonusPotential,
       spawnRoadZ: spawnRoadZ,
       spawnLaneX: spawnLaneX,
