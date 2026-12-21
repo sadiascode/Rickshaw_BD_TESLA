@@ -37,32 +37,49 @@ class MusicTrack {
 
 
     MusicTrack(
-      id: 'Jems',
-      titleEn: 'Kushtia River Folk (Instrumental)',
-      titleBn: 'কুষ্টিয়ার নদীর সুর (ইন্সট্রুমেন্টাল)',
-      artistEn: 'Lalon Konna Sumi (লালন কন্যা সুমি)',
-      artistBn: 'লালন কন্যা সুমি',
-      genreEn: 'Bangla Folk & Baul',
-      genreBn: 'ফোক ও বাউল',
-      collection: MusicCollection.lalonKonnaSumi,
+      id: 'james_pakhi_ore_ja',
+      titleEn: 'Pakhi Ore Ja',
+      titleBn: 'পাখি ওরে যা',
+      artistEn: 'James (Nagar Baul)',
+      artistBn: 'জেমস (নগর বাউল)',
+      genreEn: 'Bangla Rock',
+      genreBn: 'বাংলা রক',
+      collection: MusicCollection.jamesRock,
       assetPath: 'audio/nagar-baul-james_james_pakhi-ore-ja.mp3',
-      durationSeconds: 32,
-      isTributeInstrumental: true,
+      durationSeconds: 60,
     ),
 
-    // 3. Traditional Bangladeshi Lokogiti
+    // 2. Balam & Julee
+
     MusicTrack(
-      id: 'Jems',
-      titleEn: 'Bangla Lokogiti (Bhatiali)',
-      titleBn: 'ঐতিহ্যবাহী লোকগীতি (ভাটিয়ালি)',
-      artistEn: 'Traditional Folk Ensemble',
-      artistBn: 'ঐতিহ্যবাহী লোকগীতি শিল্পী',
-      genreEn: 'Lokogiti',
-      genreBn: 'লোকগীতি',
+      id: 'balam_aajhor_bristi',
+      titleEn: 'Aajhor Bristi',
+      titleBn: 'আঝোর বৃষ্টি',
+      artistEn: 'Balam Ft. Julee',
+      artistBn: 'বালাম ও জুলি',
+      genreEn: 'Bangla Pop',
+      genreBn: 'বাংলা পপ',
       collection: MusicCollection.lokogiti,
-      assetPath: 'audio/nagar-baul-james_tumi-hasle.mp3',
-      durationSeconds: 32,
+      assetPath:
+      'audio/01 - Balam Ft. Julee - Aajhor Bristi (music.com.bd).mp3',
+      durationSeconds: 60,
     ),
+
+    // 3. James (জেমস) — Nagar Baul
+
+    MusicTrack(
+      id: 'james_tumi_hasle',
+      titleEn: 'Tumi Hasle',
+      titleBn: 'তুমি হাসলে',
+      artistEn: 'James (Nagar Baul)',
+      artistBn: 'জেমস (নগর বাউল)',
+      genreEn: 'Bangla Rock',
+      genreBn: 'বাংলা রক',
+      collection: MusicCollection.jamesRock,
+      assetPath: 'audio/nagar-baul-james_tumi-hasle.mp3',
+      durationSeconds: 60,
+    ),
+
 
   ];
 }
